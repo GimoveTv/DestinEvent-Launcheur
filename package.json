@@ -1,0 +1,39 @@
+{
+  "name": "destinevent-launcher",
+  "productName": "DestinEvent",
+  "version": "1.0.0",
+  "description": "Launcher officiel du serveur DestinEvent",
+  "author": "GimoveTv",
+  "private": true,
+  "type": "module",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "compile": "electron-vite build",
+    "build": "npm run typecheck && npm test && electron-vite build && electron-builder --win --config electron-builder.config.mjs",
+    "manifeste": "node scripts/manifeste.mjs"
+  },
+  "dependencies": {
+    "@azure/msal-node": "^7.2.5",
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "@fontsource/jetbrains-mono": "^6.0.1",
+    "@fontsource/oswald": "^6.0.1",
+    "@fontsource/work-sans": "^6.0.1",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

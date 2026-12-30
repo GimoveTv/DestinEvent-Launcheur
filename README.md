@@ -1,0 +1,92 @@
+# Launcher DestinEvent
+
+Application Windows (Electron, React, TypeScript) qui connecte le joueur avec Microsoft, installe Java 21, Minecraft 1.21.1, NeoForge et le pack de mods, puis rejoint le serveur.
+
+Tout se règle dans [`config/launcher.config.json`](config/launcher.config.json) :
+
+| Clé | Rôle |
+|---|---|
+| `microsoftClientId` | Identifiant de l'application Microsoft. Au départ : celui du modèle Selvania, repris de ton panneau (étape 1) |
+| `microsoftRedirection` | Adresse de retour de cet identifiant. **À vider (`""`) quand tu mets ton propre `CLIENT_ID`** |
+| `serveur` | Nom, adresse et port du serveur Minecraft |
+| `urls.manifestes` | Adresses de la liste des mods. La deuxième ne sert que si la première répond « 404 » |
+| `urls.actus` | Actualités, au format de `news.json` |
+| `urls.etat` | `config.json` du panneau : `maintenance: true` bloque le bouton Jouer |
+| `urls.session` | Facultatif : un JSON `{"boucle": 3, "phase": "Alarme"}`. Sans lui, la boucle est lue dans le MOTD s'il contient « Boucle 3 » |
+| `miseAJour` | Compte et dépôt GitHub pour la mise à jour automatique du launcher |
+
+Ce fichier part chez les joueurs : n'y mets jamais de mot de passe. Un `CLIENT_ID` est public, ce n'est pas un secret.
+
+## 1. Obtenir ton CLIENT_ID Microsoft
+
+Le launcher utilise pour l'instant l'identifiant du modèle Selvania. Il ne t'appartient pas : si son auteur ou Microsoft le coupe, plus aucun joueur ne peut se connecter. Prépare le tien avant l'événement.
+
+1. Va sur [entra.microsoft.com](https://entra.microsoft.com), puis **Applications → Inscriptions d'applications → Nouvelle inscription**.
+2. Nom : `DestinEvent`. Types de comptes : **Comptes Microsoft personnels uniquement**.
+3. URI de redirection : plateforme **Client public / natif (mobile et bureau)**, valeur `http://localhost`.
+4. Dans **Authentification**, active **Autoriser les flux clients publics**.
+5. Copie l'**ID d'application (client)** dans `microsoftClientId` et mets `microsoftRedirection` à `""`. La connexion passera alors par le navigateur du joueur. Ne crée pas de secret : il ne sert à rien ici.
+6. Demande à Mojang l'accès à l'API Minecraft avec le formulaire [aka.ms/mce-reviewappid](https://aka.ms/mce-reviewappid). Tant que ce n'est pas accepté, le launcher affiche « Mojang n'a pas encore autorisé ce launcher ». **Fais cette demande tôt : le délai dépend d'eux.**
+
+Garde l'identifiant Selvania tant que Mojang n'a pas accepté le tien, puis change les deux lignes et relance `npm run build`.
+
+## 2. Lancer en développement
+
+Il faut [Node.js](https://nodejs.org) 22.12 ou plus récent.
+
+```powershell
+npm install
+```
+
+```powershell
+npm run dev
+```
+
+Pour essayer sans compte Microsoft, copie `.env.example` en `.env` et remplis `DESTIN_TEST=UnPseudo`. Un bouton « Mode test » apparaît. Il ne fonctionne que sur un serveur en `online-mode=false`, et il n'existe pas dans le launcher installé.
+
+```powershell
+npm test
+```
+
+## 3. Mettre les mods en ligne
+
+```powershell
+npm run manifeste
+```
+
+La commande remplit `launcher/web/launcher/manifeste/` avec `manifest.json`, le mod DestinEvent, le pack de ressources et la config. Envoie ce dossier sur ton hébergement, au même endroit que le reste du panneau. Il doit répondre à `https://destinevent.alwaysdata.net/launcher/manifeste/manifest.json`.
+
+- Les mods des autres auteurs sont téléchargés chez Modrinth, à la source. Leur liste est dans `outils/mods_tiers/index.json`.
+- Pour une nouvelle version du mod : remplace le `.jar` dans `joueurs/mods`, relance la commande, renvoie le dossier. Les joueurs l'ont au clic suivant sur Jouer.
+- Envoie `manifest.json` **en dernier**, pour qu'aucun joueur ne lise une liste dont les fichiers ne sont pas encore là.
+- Tant que ce dossier n'est pas en ligne, le launcher lit la liste du panneau actuel (`/instances/?instance=destinevent`), sans le pack de ressources.
+
+Exemples : [`exemples/manifest.json`](exemples/manifest.json) et [`exemples/news.json`](exemples/news.json). Pour les actualités, `tag` et `link` sont facultatifs ; un `tag` contenant « Teaser » met l'annonce en avant.
+
+Ce que le launcher fait chez le joueur (`%APPDATA%\DestinEvent`) :
+
+- `mods/` : tout fichier absent de la liste est supprimé.
+- `config/` : installé une fois, puis les choix du joueur sont gardés. Seule l'adresse du serveur est remise à jour.
+- Mondes, captures, options et packs personnels : jamais touchés.
+
+## 4. Compiler l'installateur
+
+```powershell
+npm run build
+```
+
+Résultat : `dist/DestinEvent-Installateur-1.0.0.exe`. Il n'est pas signé : Windows affichera « Éditeur inconnu » (Informations complémentaires → Exécuter quand même). Seul un certificat de signature payant retire ce message.
+
+## 5. Mise à jour automatique
+
+1. Crée un dépôt GitHub public et remplis `miseAJour.githubProprietaire` et `githubDepot`. Fais-le **avant** de donner le launcher aux joueurs : une version compilée sans dépôt ne se mettra jamais à jour seule.
+2. Pour chaque version : augmente `version` dans `package.json`, lance `npm run build`.
+3. Crée une release GitHub nommée `v1.0.1` et joins les trois fichiers de `dist/` : le `.exe`, le `.exe.blockmap` et `latest.yml`.
+
+## Organisation
+
+- `src/main/services/` : `auth` (Microsoft → Xbox → Minecraft), `synchro` (mods), `telechargement` (SHA-1, reprises), `java`, `minecraft` (NeoForge et lancement), `statut` (serveur et actus).
+- `src/preload/` : la seule passerelle avec l'interface (`contextIsolation`, `sandbox`).
+- `src/renderer/` : l'interface. Pour changer le logo : `assets/logo.png`.
+
+Le jeton Minecraft reste dans le processus principal. La session Microsoft est chiffrée par Windows, et les logs copiés masquent les jetons et le nom Windows du joueur.

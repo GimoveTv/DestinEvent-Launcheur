@@ -1,0 +1,198 @@
+import { app, BrowserWindow, clipboard, dialog, ipcMain, safeStorage, session, shell } from 'electron'
+import electronUpdater from 'electron-updater'
+import { mkdirSync } from 'node:fs'
+import { rm, stat, readdir, unlink } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { Commandes, Evenements, NomCommande, Progression } from '../commun/types'
+import { chargerConfig } from './config'
+import { fenetreMicrosoft } from './fenetreMicrosoft'
+import { Journal } from './journal'
+import { ReglagesFichier } from './reglages'
+import { Auth, expliquer } from './services/auth'
+import { assurerJava } from './services/java'
+import { lancer, Minecraft, rapportPlantage } from './services/minecraft'
+import { ErreurJoueur, urlSure } from './services/reseau'
+import { lireStatut, recupererActus } from './services/statut'
+import { recupererManifeste, synchroniser } from './services/synchro'
+import { Telechargeur } from './services/telechargement'
+
+const dev = !app.isPackaged
+if (dev) try { process.loadEnvFile(join(app.getAppPath(), '.env')) } catch { /* facultatif */ }
+if (dev && process.env.DESTIN_DONNEES) app.setPath('userData', process.env.DESTIN_DONNEES)
+else app.setPath('userData', join(app.getPath('appData'), 'DestinEvent'))
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required')
+
+const donnees = app.getPath('userData'), racine = join(donnees, 'minecraft'), jeu = join(donnees, 'jeu'), cache = join(racine, 'cache')
+const config = chargerConfig(dev ? app.getAppPath() : process.resourcesPath, dev)
+const pseudoTest = dev && /^\w{3,16}$/.test(process.env.DESTIN_TEST ?? '') ? process.env.DESTIN_TEST! : null
+
+let fenetre: BrowserWindow | null = null
+const emettre = <K extends keyof Evenements>(nom: K, v: Evenements[K]): void => { if (fenetre && !fenetre.isDestroyed()) fenetre.webContents.send(`evt:${nom}`, v) }
+
+function demarrer(): void {
+  for (const d of [donnees, cache, jeu]) mkdirSync(d, { recursive: true })
+  const journal = new Journal(join(donnees, 'launcher.log'), l => emettre('journal', l))
+  const noter = (t: string): void => journal.ecrire(t)
+  const reglages = new ReglagesFichier(join(donnees, 'reglages.json'))
+  noter(`DestinEvent ${app.getVersion()} · Windows ${process.getSystemVersion()} · ${reglages.machine.ramTotaleGo} Go de RAM`)
+
+  const auth = new Auth(config.microsoftClientId, join(donnees, 'session.bin'),
+    { disponible: () => safeStorage.isEncryptionAvailable(), chiffrer: t => safeStorage.encryptString(t), dechiffrer: b => safeStorage.decryptString(b) },
+    url => shell.openExternal(url), noter,
+    config.microsoftRedirection, (url, retour, signal) => fenetreMicrosoft(fenetre, url, retour, signal))
+
+  let travail: AbortController | null = null, partie = false
+  const progres = (p: Progression): void => emettre('progression', p)
+  const repos = (): void => progres({ etape: 'repos', libelle: '', detail: '', part: null, vitesse: 0 })
+
+  /** Vérifie et installe tout ; un seul travail à la fois. */
+  async function preparer(jouer: boolean, toutVerifier: boolean): Promise<void> {
+    if (partie) throw new ErreurJoueur('Le jeu est déjà ouvert.')
+    if (travail) throw new ErreurJoueur('Une installation est déjà en cours.')
+    const ce = travail = new AbortController()
+    try {
+      const r = reglages.valeur
+      progres({ etape: 'verification', libelle: 'Lecture de la liste des mods', detail: '', part: null, vitesse: 0 })
+      const compte = jouer ? await auth.compte() : null
+      const t = new Telechargeur(join(cache, 'verifies.json'), ce.signal, progres, noter, toutVerifier)
+      const m = await recupererManifeste(config, ce.signal)
+      noter(`Pack ${m.version} · Minecraft ${m.minecraft} · NeoForge ${m.neoforge}`)
+      const java = await assurerJava(r.java, racine, t)
+      const mc = new Minecraft(racine, t, noter)
+      const installation = await mc.installer(m.minecraft, m.neoforge, java)
+      const adresse = `${config.serveur.hote}:${config.serveur.port}`
+      // Le bouton « Entrer dans Val-Cendre » du menu du jeu mène toujours au bon serveur.
+      await synchroniser(m, jeu, cache, t, noter, { 'config/destinevent-client.toml': { adresse_serveur: JSON.stringify(adresse) } })
+      if (!compte) { noter('Vérification terminée : tout est en ordre'); return }
+      progres({ etape: 'lancement', libelle: 'Ouverture de Minecraft', detail: '', part: null, vitesse: 0 })
+      const args = await mc.commande(installation, compte, r, jeu, r.rejoindre ? adresse : null, app.getVersion())
+      ce.signal.throwIfAborted()
+      suivre(java, args, compte.jeton)
+    } catch (e) {
+      if (ce.signal.aborted) { noter('Annulé'); return }
+      noter(`ERREUR ${e instanceof Error ? e.stack ?? e.message : e}`)
+      throw e
+    } finally { travail = null; if (!partie) repos() }
+  }
+
+  function suivre(java: string, args: string[], jeton: string): void {
+    const debut = Date.now(), p = lancer(java, args, jeu, t => noter(jeton.length > 8 ? t.replaceAll(jeton, '<jeton masqué>') : t))
+    partie = true
+    let visible = false, clos = false
+    const montrer = (): void => {
+      if (visible || clos) return
+      visible = true
+      progres({ etape: 'en-jeu', libelle: 'La partie est en cours', detail: '', part: null, vitesse: 0 })
+      if (reglages.valeur.apresLancement === 'masquer') fenetre?.hide()
+    }
+    // On ne s'efface qu'une fois le jeu bien parti : un plantage au démarrage reste visible.
+    const minuteur = setTimeout(montrer, 12000)
+    const finir = async (code: number | null, erreur?: Error): Promise<void> => {
+      if (clos) return
+      clos = true; clearTimeout(minuteur); partie = false
+      noter(`Le jeu s'est fermé (code ${code ?? '?'})`)
+      repos()
+      const rapport = await rapportPlantage(jeu, debut).catch(() => null)
+      if (rapport) noter(rapport)
+      if (fenetre && !fenetre.isDestroyed()) fenetre.show()
+      if (erreur || code !== 0 || rapport) emettre('plantage', erreur ? `Minecraft n'a pas pu démarrer : ${erreur.message}` : "Minecraft s'est arrêté à cause d'une erreur. Copie les logs et envoie-les au staff.")
+    }
+    p.on('error', e => void finir(null, e)).on('exit', c => void finir(c))
+    noter(`Minecraft lancé (processus ${p.pid ?? '?'})`)
+  }
+
+  const commandes: { [K in NomCommande]: (...a: Parameters<Commandes[K]>) => ReturnType<Commandes[K]> | Promise<ReturnType<Commandes[K]>> } = {
+    async demarrage() {
+      let avertissement: string | null = null
+      if (!auth.profil) try { await auth.reprendre() } catch (e) { avertissement = expliquer(e) }
+      return { version: app.getVersion(), nomServeur: config.serveur.nom, profil: auth.profil, avertissement, reglages: reglages.valeur, machine: reglages.machine, modeTest: pseudoTest, journal: journal.lignes }
+    },
+    async connexion(test) {
+      const p = test && pseudoTest ? auth.connecterTest(pseudoTest) : await auth.connecter()
+      fenetre?.show(); fenetre?.focus()
+      return p
+    },
+    annulerConnexion: () => auth.annuler(),
+    deconnexion: () => auth.deconnecter(),
+    statut: () => lireStatut(config),
+    actus: () => recupererActus(config),
+    jouer: () => preparer(true, false),
+    annuler: () => travail?.abort(),
+    reparer: () => preparer(false, true),
+    async viderCache() {
+      if (travail || partie) throw new ErreurJoueur('Attends la fin du jeu ou du téléchargement.')
+      let octets = 0
+      // Uniquement ce qui se refait tout seul : installateur, vieux logs et rapports de plantage.
+      for (const d of [join(jeu, 'logs'), join(jeu, 'crash-reports'), cache]) for (const e of await readdir(d, { withFileTypes: true }).catch(() => [])) {
+        if (!e.isFile() || (d === cache && !/\.(jar|log|part)$/.test(e.name))) continue
+        const f = join(d, e.name)
+        octets += (await stat(f)).size
+        await unlink(f).catch(() => {})
+      }
+      await session.defaultSession.clearCache()
+      await rm(join(cache, 'verifies.json'), { force: true })
+      return octets
+    },
+    ouvrirDossier: async () => { await shell.openPath(jeu) },
+    async choisirJava() {
+      const r = await dialog.showOpenDialog(fenetre!, { title: 'Choisir java.exe (Java 21)', properties: ['openFile'], filters: [{ name: 'Java', extensions: ['exe'] }] })
+      const f = r.filePaths[0] ?? null
+      if (f && !/[\\/]javaw?\.exe$/i.test(f)) throw new ErreurJoueur('Choisis le fichier java.exe ou javaw.exe.')
+      return f
+    },
+    enregistrerReglages(r) {
+      if (r?.java && !/[\\/]javaw?\.exe$/i.test(r.java)) throw new ErreurJoueur('Le chemin Java doit finir par java.exe ou javaw.exe.')
+      return reglages.enregistrer(r)
+    },
+    copierJournal: () => clipboard.writeText(journal.lignes.join('\n')),
+    ouvrirLien: url => shell.openExternal(urlSure(String(url))),
+    installerMiseAJour: () => { if (partie) throw new ErreurJoueur('Ferme Minecraft avant de mettre à jour.'); electronUpdater.autoUpdater.quitAndInstall() },
+    fenetre: action => { if (action === 'fermer') fenetre?.close(); else fenetre?.minimize() }
+  }
+  for (const [nom, f] of Object.entries(commandes)) ipcMain.handle(`cmd:${nom}`, async (e, ...a: unknown[]) => {
+    // Seule notre page, dans son cadre principal, peut donner des ordres.
+    if (e.sender !== fenetre?.webContents || e.senderFrame !== fenetre.webContents.mainFrame) return { ok: false, erreur: 'Refusé' }
+    try { return { ok: true, valeur: await (f as (...x: unknown[]) => unknown)(...a) } }
+    catch (x) { const erreur = expliquer(x); noter(`${nom} : ${erreur}`); return { ok: false, erreur } }
+  })
+
+  ouvrirFenetre()
+  if (!dev && config.miseAJour.githubProprietaire) surveillerMiseAJour(noter)
+}
+
+function surveillerMiseAJour(noter: (t: string) => void): void {
+  const u = electronUpdater.autoUpdater
+  u.logger = null
+  u.on('download-progress', p => emettre('miseAJour', { etat: 'telechargement', part: p.percent / 100 }))
+  u.on('update-downloaded', i => emettre('miseAJour', { etat: 'prete', version: i.version }))
+  u.on('error', e => noter(`Mise à jour du launcher : ${e.message}`))
+  const chercher = (): void => { u.checkForUpdates().catch(() => {}) }
+  chercher(); setInterval(chercher, 3600000)
+}
+
+function ouvrirFenetre(): void {
+  fenetre = new BrowserWindow({
+    width: 1180, height: 720, minWidth: 980, minHeight: 620, frame: false, show: false, backgroundColor: '#08070a', title: 'DestinEvent',
+    webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, devTools: dev }
+  })
+  const w = fenetre.webContents
+  fenetre.once('ready-to-show', () => {
+    if (dev && process.env.DESTIN_INVISIBLE) { fenetre?.setPosition(-6000, 0); fenetre?.showInactive() } // essais automatiques
+    else fenetre?.show()
+  })
+  fenetre.on('closed', () => { fenetre = null })
+  w.setWindowOpenHandler(() => ({ action: 'deny' }))
+  w.on('will-navigate', e => e.preventDefault())
+  if (dev && process.env.ELECTRON_RENDERER_URL) void fenetre.loadURL(process.env.ELECTRON_RENDERER_URL)
+  else void fenetre.loadFile(join(import.meta.dirname, '../renderer/index.html'))
+}
+
+if (!app.requestSingleInstanceLock()) app.quit()
+else {
+  app.on('second-instance', () => { fenetre?.show(); fenetre?.restore(); fenetre?.focus() })
+  app.on('window-all-closed', () => app.quit())
+  void app.whenReady().then(() => {
+    session.defaultSession.setPermissionRequestHandler((_w, _p, non) => non(false))
+    demarrer()
+  })
+}

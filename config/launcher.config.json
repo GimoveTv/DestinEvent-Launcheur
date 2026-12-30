@@ -1,0 +1,16 @@
+{
+  "microsoftClientId": "13f589e1-e2fc-443e-a68a-63b0092b8eeb",
+  "microsoftRedirection": "https://login.live.com/oauth20_desktop.srf",
+  "serveur": { "nom": "Destin Event", "hote": "91.197.6.19", "port": 21495 },
+  "urls": {
+    "manifestes": [
+      "https://destinevent.alwaysdata.net/launcher/manifeste/manifest.json",
+      "https://destinevent.alwaysdata.net/instances/?instance=destinevent"
+    ],
+    "actus": "https://destinevent.alwaysdata.net/articles",
+    "etat": "https://destinevent.alwaysdata.net/config",
+    "session": ""
+  },
+  "versionsParDefaut": { "minecraft": "1.21.1", "neoforge": "21.1.248" },
+  "miseAJour": { "githubProprietaire": "", "githubDepot": "" }
+}

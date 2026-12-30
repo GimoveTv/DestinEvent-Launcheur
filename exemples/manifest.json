@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "version": "2.0.0",
+  "minecraft": "1.21.1",
+  "neoforge": "21.1.248",
+  "packsActifs": [
+    "DestinEvent-Horreur.zip"
+  ],
+  "fichiers": [
+    {
+      "chemin": "mods/watut-neoforge-1.21.0-1.2.7.jar",
+      "url": "https://cdn.modrinth.com/data/AtB5mHky/versions/uWr2aTW9/watut-neoforge-1.21.0-1.2.7.jar",
+      "sha1": "07cfb8fb1269f1eae1056492912e3544be979f62",
+      "taille": 432269
+    },
+    {
+      "chemin": "mods/coroutil-neoforge-1.21.0-1.3.8.jar",
+      "url": "https://cdn.modrinth.com/data/rLLJ1OZM/versions/H2YXCYUY/coroutil-neoforge-1.21.0-1.3.8.jar",
+      "sha1": "b044c51d00d60b5645a0c0890812935cd933555f",
+      "taille": 63981
+    },
+    {
+      "chemin": "mods/EnhancedVisuals_NEOFORGE_v1.8.36_mc1.21.1.jar",
+      "url": "https://cdn.modrinth.com/data/KjL0jE2w/versions/lKwnf2Qq/EnhancedVisuals_NEOFORGE_v1.8.36_mc1.21.1.jar",
+      "sha1": "4bbee57252fa448ffbfd19d16ffcf6cc0f8c708d",
+      "taille": 4737111
+    },
+    {
+      "chemin": "mods/CreativeCore_NEOFORGE_v2.13.59_mc1.21.1.jar",
+      "url": "https://cdn.modrinth.com/data/OsZiaDHq/versions/Z1K0Wxbf/CreativeCore_NEOFORGE_v2.13.59_mc1.21.1.jar",
+      "sha1": "55c1844b44b0e9aebffddee811429d1d06db2778",
+      "taille": 1245678
+    },
+    {
+      "chemin": "mods/lambdynamiclights-4.8.12+1.21.1.jar",
+      "url": "https://cdn.modrinth.com/data/yBW8D80W/versions/bOIG2u1l/lambdynamiclights-4.8.12%2B1.21.1.jar",
+      "sha1": "cd1eb6e8f291c73a8ab8c694634348a99b6678f3",
+      "taille": 2023379
+    },
+    {
+      "chemin": "mods/[1.21.1] SecurityCraft v1.10.2.1.jar",
+      "url": "https://cdn.modrinth.com/data/v8jzRtAt/versions/X9nq0PvS/%5B1.21.1%5D%20SecurityCraft%20v1.10.2.1.jar",
+      "sha1": "8760079e80039f982f1a92d3ee9d60a2bcab3251",
+      "taille": 5193371
+    },
+    {
+      "chemin": "mods/skinlayers3d-neoforge-1.12.0-mc1.21.1.jar",
+      "url": "https://cdn.modrinth.com/data/zV5r3pPn/versions/OoBtZ9io/skinlayers3d-neoforge-1.12.0-mc1.21.1.jar",
+      "sha1": "622a10b253360e032aacfc8fef2cab161547b737",
+      "taille": 1905793
+    },
+    {
+      "chemin": "mods/voicechat-neoforge-1.21.1-2.6.28.jar",
+      "url": "https://cdn.modrinth.com/data/9eGKb6K1/versions/1xbK8gcD/voicechat-neoforge-1.21.1-2.6.28.jar",
+      "sha1": "b2c7af178ff79546e4f4eb6aab2883189c4c99be",
+      "taille": 4936883
+    },
+    {
+      "chemin": "mods/destinevent-1.21.1-2.0.0.jar",
+      "url": "https://destinevent.alwaysdata.net/launcher/manifeste/fichiers/mods/destinevent-1.21.1-2.0.0.jar",
+      "sha1": "0c2b499491ce0fbf57d07c734617590355ace267",
+      "taille": 6521119
+    },
+    {
+      "chemin": "resourcepacks/DestinEvent-Horreur.zip",
+      "url": "https://destinevent.alwaysdata.net/launcher/manifeste/fichiers/resourcepacks/DestinEvent-Horreur.zip",
+      "sha1": "5cabeeaa79e05c295383c91567e3991339708463",
+      "taille": 8554
+    },
+    {
+      "chemin": "config/destinevent-client.toml",
+      "url": "https://destinevent.alwaysdata.net/launcher/manifeste/fichiers/config/destinevent-client.toml",
+      "sha1": "e2b0e35f83e248ba525795326792e62d1db97062",
+      "taille": 352
+    }
+  ]
+}
