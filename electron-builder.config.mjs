@@ -12,7 +12,7 @@ export default {
   win: { target: [{ target: 'nsis', arch: ['x64'] }], icon: 'build/icon.png' },
   nsis: {
     oneClick: false, perMachine: false, allowToChangeInstallationDirectory: true, installerLanguages: ['fr_FR'], language: '1036',
-    artifactName: 'DestinEvent-Installateur-${version}.${ext}', shortcutName: 'DestinEvent', deleteAppDataOnUninstall: false
+    artifactName: 'DestinEvent-Paquet-${version}.${ext}', shortcutName: 'DestinEvent', deleteAppDataOnUninstall: false
   },
   // Sans dépôt GitHub renseigné, le launcher se compile quand même : seule sa mise à jour automatique est coupée.
   publish: github ? { provider: 'github', owner: miseAJour.githubProprietaire, repo: miseAJour.githubDepot } : null

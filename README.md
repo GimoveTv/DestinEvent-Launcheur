@@ -68,13 +68,21 @@ Ce que le launcher fait chez le joueur (`%APPDATA%\DestinEvent`) :
 - `config/` : installé une fois, puis les choix du joueur sont gardés. Seule l'adresse du serveur est remise à jour.
 - Mondes, captures, options et packs personnels : jamais touchés.
 
-## 4. Compiler l'installateur
+## 4. L'installateur unique
+
+Les joueurs n'ont besoin que d'un fichier : `installateur/DestinEvent-Installateur.exe`. Il ne contient aucune version. Il lit la dernière *release* du dépôt, la télécharge, vérifie son empreinte SHA-512 et l'installe. Si une ancienne version est présente, il la met à jour ; l'ancien « DestinEvent Launcher » séparé est remplacé. Les réglages et les mondes ne sont pas touchés.
+
+**Il n'est donc pas à recompiler quand le launcher change.** Il est joint à chaque release et servi par le site : `https://destinevent.alwaysdata.net/telecharger/DestinEvent-Installateur.exe`.
+
+Seulement si tu modifies `installateur/Installateur.cs` :
 
 ```powershell
-npm run build
+npm run installateur
 ```
 
-Résultat : `dist/DestinEvent-Installateur-<version>.exe`. Les versions précédentes sont effacées de `dist` après une compilation réussie. Il n'est pas signé : Windows affichera « Éditeur inconnu » (Informations complémentaires → Exécuter quand même). Seul un certificat de signature payant retire ce message.
+Il n'est pas signé : Windows affichera « Éditeur inconnu » (Informations complémentaires → Exécuter quand même). Seul un certificat de signature payant retire ce message.
+
+`npm run build` compile le paquet `dist/DestinEvent-Paquet-<version>.exe` que cet installateur télécharge. GitHub le fait à ta place à chaque publication, la commande ne sert qu'à vérifier chez toi.
 
 ## 5. Mise à jour automatique
 
@@ -87,7 +95,7 @@ Résultat : `dist/DestinEvent-Installateur-<version>.exe`. Les versions précéd
 - Pendant une partie, il ne fait rien. À la fermeture de Minecraft, il propose « Maintenant » ou « Plus tard ».
 - Sans réseau, il s'ouvre au bout de huit secondes. Une version qui refuse de s'installer n'est pas retentée en boucle.
 
-Le dépôt doit rester public : c'est là que les launchers lisent les versions. À la main, il faut joindre à la release `v<version>` les trois fichiers de `dist/` : le `.exe`, le `.exe.blockmap` et `latest.yml`.
+Le dépôt doit rester public : c'est là que les launchers lisent les versions. À la main, il faut joindre à la release `v<version>` les trois fichiers de `dist/` (le `.exe`, le `.exe.blockmap` et `latest.yml`) et `installateur/DestinEvent-Installateur.exe`.
 
 ## 6. Amis, messages et panneau staff
 
@@ -100,6 +108,8 @@ Le dépôt doit rester public : c'est là que les launchers lisent les versions.
 - `src/main/services/` : `auth` (Microsoft → Xbox → Minecraft), `synchro` (mods), `telechargement` (SHA-1, reprises), `java`, `minecraft` (NeoForge et lancement), `statut` (serveur et actus), `miseAJour` (le launcher lui-même), `amis` (amis et messages). `fenetrePanel.ts` ouvre le panneau staff.
 - `src/preload/` : la seule passerelle avec l'interface (`contextIsolation`, `sandbox`).
 - `src/renderer/` : l'interface. `ecrans/` contient une page par fichier, `composants/` ce qu'elles partagent.
+- `src/commun/legal.json` : conditions d'utilisation, confidentialité et mention de non-affiliation. Le même fichier sert à *Paramètres → À propos* et à la page `/legal/` du site. Après une modification, lance `npm run manifeste` : il recopie dans `launcher/web/commun/` ce que le site partage avec le launcher (textes, logo, polices, décor) et l'installateur dans `launcher/web/telecharger/`.
+- `installateur/` : le code de l'installateur unique. Essai complet, sans rien installer : `node tests/installateur/essai.mjs`. Sa police, Chakra Petch, est sous licence SIL OFL.
 - Logo : remplace `build/logo-source.png` (PNG transparent), puis lance `npm run logo`. L'icône de l'application est refaite avec.
 - Musique de fond : `src/renderer/assets/musique.mp3`. « Cornfield Chase » de Rafael Krux, publié sur FreePD et signalé en CC0 (domaine public). Pour en changer, remplace le fichier par un morceau que tu as le droit de diffuser.
 

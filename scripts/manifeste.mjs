@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { recopierCommun } from './commun.mjs'
 import { packHorreur } from './pack.mjs'
 
 const app = join(dirname(fileURLToPath(import.meta.url)), '..')
@@ -36,4 +37,7 @@ for (const [chemin, d] of maison) {
 }
 const manifeste = { format: 1, version, ...config.versionsParDefaut, packsActifs: ['DestinEvent-Horreur.zip'], fichiers }
 writeFileSync(join(sortie, 'manifest.json'), JSON.stringify(manifeste, null, 2) + '\n')
+// Le site du projet reçoit aussi ce qu'il partage avec le launcher.
+const web = join(projet, 'launcher/web')
+if (sortie === join(web, 'launcher/manifeste')) console.log(`Site : ${recopierCommun(app, web)} fichiers partagés recopiés`)
 console.log(`Manifeste ${version} : ${fichiers.length} fichiers\nÀ mettre en ligne : ${sortie}\nAdresse attendue : ${base}`)

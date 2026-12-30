@@ -1,7 +1,7 @@
 {
   "name": "destinevent-launcher",
   "productName": "DestinEvent",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "description": "Launcher officiel du serveur DestinEvent",
   "author": "GimoveTv",
   "private": true,
@@ -13,6 +13,7 @@
     "test": "vitest run",
     "compile": "electron-vite build",
     "build": "npm run typecheck && npm test && electron-vite build && electron-builder --win --publish never --config electron-builder.config.mjs && node scripts/nettoyer.mjs",
+    "installateur": "powershell -NoProfile -ExecutionPolicy Bypass -File installateur/compiler.ps1",
     "manifeste": "node scripts/manifeste.mjs",
     "logo": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/logo.ps1"
   },

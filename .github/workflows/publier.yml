@@ -51,6 +51,7 @@ jobs:
         if: steps.version.outputs.nouvelle == 'true'
         run: |
           $v = '${{ steps.version.outputs.numero }}'
-          $exe = "dist/DestinEvent-Installateur-$v.exe"
-          gh release create "v$v" $exe "$exe.blockmap" dist/latest.yml --title "DestinEvent $v" --generate-notes --target $env:GITHUB_SHA
+          # Le paquet sert aux mises à jour. L'installateur, lui, est toujours le même fichier : il télécharge le dernier paquet.
+          $exe = "dist/DestinEvent-Paquet-$v.exe"
+          gh release create "v$v" installateur/DestinEvent-Installateur.exe $exe "$exe.blockmap" dist/latest.yml --title "DestinEvent $v" --generate-notes --target $env:GITHUB_SHA
           exit $LASTEXITCODE

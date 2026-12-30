@@ -152,6 +152,13 @@ fieldset { border: 0; padding: 18px 0 0; } fieldset:disabled { opacity: .45; } l
 .tailles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .tailles button { padding: 13px; font-variant-numeric: tabular-nums; } .tailles [aria-pressed=true] { background: var(--dragee); color: #3d0527; border-color: var(--rose); font-weight: 600; }
 .boutons { display: flex; flex-wrap: wrap; gap: 8px; } .chemin { font: 13px/1.5 var(--mono); color: var(--gris); overflow-wrap: anywhere; margin-bottom: 10px; }
 
+/* À propos */
+.apropos { display: flex; align-items: center; gap: 22px; } .apropos img { width: 128px; } .apropos div { flex: 1; } .apropos strong { font: 600 20px var(--titre); } .apropos p { color: var(--gris); } .apropos button { flex: none; }
+.legal { border-top: 1px solid var(--bord); user-select: text; } .legal + h4 { border-top: 1px solid var(--bord); padding-top: 18px; margin-top: 0; }
+.legal summary { padding: 14px 0; font-size: 16px; font-weight: 600; cursor: pointer; } .legal summary:hover { color: var(--dragee); }
+.contenu .legal section { padding: 0; } .legal section:last-child { padding-bottom: 18px; } .legal p, .affiliation p { max-width: 68ch; color: #e3d4df; } .legal section p + p, .affiliation p + p { margin-top: 8px; }
+.affiliation { user-select: text; }
+
 /* Amis */
 .amis .contenu { grid-template-columns: 300px minmax(0, 1fr); max-width: 1040px; }
 .carnet { padding: 18px 14px; border-right: 1px solid var(--bord); } .carnet h4 { margin: 18px 8px 4px; font-size: 14px; color: var(--gris); }

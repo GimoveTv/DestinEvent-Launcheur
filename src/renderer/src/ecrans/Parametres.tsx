@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import type { Machine, MiseAJour, Reglages } from '../../../commun/types'
-import { etatLauncher } from '../format'
 import { appeler, message } from '../pont'
+import { APropos } from './APropos'
 
 interface Props { reglages: Reglages; machine: Machine; maj: MiseAJour; version: string; occupe: boolean; surChange(r: Reglages): Promise<void>; surErreur(t: string): void }
 
 const TAILLES: [number, number][] = [[1280, 720], [1600, 900], [1920, 1080], [2560, 1440]]
-const ONGLETS = ['Performances', 'Affichage', 'Lancement', 'Ambiance', 'Fichiers', 'Launcher', 'Staff'] as const
+const ONGLETS = ['Performances', 'Affichage', 'Lancement', 'Ambiance', 'Fichiers', 'Staff', 'À propos'] as const
 
 function Bascule({ nom, aide, active, changer }: { nom: string; aide: string; active: boolean; changer(v: boolean): void }): React.JSX.Element {
   return <label className="bascule large"><span>{nom}<small>{aide}</small></span><input type="checkbox" checked={active} onChange={e => changer(e.target.checked)} /><i /></label>
@@ -76,15 +76,7 @@ export function Parametres({ reglages: r, machine: m, maj, version, occupe, surC
             </div>
             <p className="aide" role="status">{info || '« Réparer » revérifie chaque fichier. Tes réglages du jeu sont gardés.'}</p>
           </>}
-          {onglet === 'Launcher' && <>
-            <h4>Version {version}</h4>
-            <p role="status">{etatLauncher(maj)}</p>
-            <p className="aide">Le launcher se met à jour tout seul à l'ouverture. S'il est déjà ouvert, il cherche une nouvelle version toutes les heures. Il ne coupe jamais une partie : il attend que tu quittes le jeu, puis te demande.</p>
-            <div className="boutons">
-              {maj.etat === 'prete' ? <button disabled={occupe} onClick={() => void appeler(window.destin.installerMiseAJour()).catch(e => surErreur(message(e)))}>Installer maintenant</button>
-                : <button disabled={maj.etat !== 'a-jour' && maj.etat !== 'echec'} onClick={() => void window.destin.chercherMiseAJour()}>Chercher une mise à jour</button>}
-            </div>
-          </>}
+          {onglet === 'À propos' && <APropos version={version} maj={maj} occupe={occupe} surErreur={surErreur} />}
           {onglet === 'Staff' && <>
             <Bascule nom="Accès Panel Staff" aide="Réservé à l'équipe de l'événement." active={r.accesStaff} changer={v => changer({ accesStaff: v })} />
             {r.accesStaff && <><p className="aide">Le panel s'ouvre dans sa propre fenêtre et demande ton pseudo et ton mot de passe staff.</p>
