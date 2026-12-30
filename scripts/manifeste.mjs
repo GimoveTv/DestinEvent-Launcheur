@@ -1,14 +1,18 @@
 // Fabrique le dossier à mettre en ligne : manifest.json, le mod DestinEvent, le pack de ressources et la config.
 // Les autres mods restent téléchargés chez Modrinth, à la source.  Usage : npm run manifeste [-- dossier-de-sortie [adresse-publique]]
 import { createHash } from 'node:crypto'
+import { homedir } from 'node:os'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { packHorreur } from './pack.mjs'
 
-const app = join(dirname(fileURLToPath(import.meta.url)), '..'), projet = join(app, '../..')
+const app = join(dirname(fileURLToPath(import.meta.url)), '..')
+// Dossier du serveur : à côté du launcher, sinon DESTIN_PROJET, sinon DestinEventMC sur le Bureau.
+const projet = [join(app, '../..'), process.env.DESTIN_PROJET, join(homedir(), 'Desktop/DestinEventMC')].find(p => p && existsSync(join(p, 'joueurs/mods')))
+if (!projet) throw new Error('Dossier DestinEventMC introuvable : indique son chemin dans DESTIN_PROJET.')
 const config = JSON.parse(readFileSync(join(app, 'config/launcher.config.json'), 'utf8'))
-const sortie = resolve(process.argv[2] ?? join(app, '../web/launcher/manifeste'))
+const sortie = resolve(process.argv[2] ?? join(projet, 'launcher/web/launcher/manifeste'))
 const base = process.argv[3] ?? new URL('.', config.urls.manifestes[0]).href
 const sha1 = d => createHash('sha1').update(d).digest('hex')
 
