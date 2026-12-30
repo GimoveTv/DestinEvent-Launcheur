@@ -11,6 +11,7 @@ import { ReglagesFichier } from './reglages'
 import { Auth, expliquer } from './services/auth'
 import { assurerJava } from './services/java'
 import { lancer, Minecraft, rapportPlantage } from './services/minecraft'
+import { MiseAJourLauncher } from './services/miseAJour'
 import { ErreurJoueur, urlSure } from './services/reseau'
 import { lireStatut, recupererActus } from './services/statut'
 import { recupererManifeste, synchroniser } from './services/synchro'
@@ -41,7 +42,14 @@ function demarrer(): void {
     url => shell.openExternal(url), noter,
     config.microsoftRedirection, (url, retour, signal) => fenetreMicrosoft(fenetre, url, retour, signal))
 
-  let travail: AbortController | null = null, partie = false
+  let travail: AbortController | null = null, partie = false, connexions = 0
+  electronUpdater.autoUpdater.logger = null
+  const maj = new MiseAJourLauncher(electronUpdater.autoUpdater, {
+    fichier: join(donnees, 'mise-a-jour.json'), version: app.getVersion(),
+    occupe: () => !!travail || partie || connexions > 0, emettre: m => emettre('miseAJour', m), noter
+  })
+  // En développement ou sans dépôt GitHub, le launcher s'ouvre directement.
+  const ouverture = !dev && config.miseAJour.githubProprietaire && config.miseAJour.githubDepot ? maj.demarrer() : Promise.resolve()
   const progres = (p: Progression): void => emettre('progression', p)
   const repos = (): void => progres({ etape: 'repos', libelle: '', detail: '', part: null, vitesse: 0 })
 
@@ -49,6 +57,7 @@ function demarrer(): void {
   async function preparer(jouer: boolean, toutVerifier: boolean): Promise<void> {
     if (partie) throw new ErreurJoueur('Le jeu est déjà ouvert.')
     if (travail) throw new ErreurJoueur('Une installation est déjà en cours.')
+    if (maj.etat.etat === 'installation') throw new ErreurJoueur('Le launcher se met à jour et va redémarrer.')
     const ce = travail = new AbortController()
     try {
       const r = reglages.valeur
@@ -72,7 +81,7 @@ function demarrer(): void {
       if (ce.signal.aborted) { noter('Annulé'); return }
       noter(`ERREUR ${e instanceof Error ? e.stack ?? e.message : e}`)
       throw e
-    } finally { travail = null; if (!partie) repos() }
+    } finally { travail = null; if (!partie) { repos(); maj.libre() } }
   }
 
   function suivre(java: string, args: string[], jeton: string): void {
@@ -95,6 +104,7 @@ function demarrer(): void {
       const rapport = await rapportPlantage(jeu, debut).catch(() => null)
       if (rapport) noter(rapport)
       if (fenetre && !fenetre.isDestroyed()) fenetre.show()
+      maj.libre()
       if (erreur || code !== 0 || rapport) emettre('plantage', erreur ? `Minecraft n'a pas pu démarrer : ${erreur.message}` : "Minecraft s'est arrêté à cause d'une erreur. Copie les logs et envoie-les au staff.")
     }
     p.on('error', e => void finir(null, e)).on('exit', c => void finir(c))
@@ -103,14 +113,18 @@ function demarrer(): void {
 
   const commandes: { [K in NomCommande]: (...a: Parameters<Commandes[K]>) => ReturnType<Commandes[K]> | Promise<ReturnType<Commandes[K]>> } = {
     async demarrage() {
+      await ouverture
       let avertissement: string | null = null
       if (!auth.profil) try { await auth.reprendre() } catch (e) { avertissement = expliquer(e) }
-      return { version: app.getVersion(), nomServeur: config.serveur.nom, profil: auth.profil, avertissement, reglages: reglages.valeur, machine: reglages.machine, modeTest: pseudoTest, journal: journal.lignes }
+      return { version: app.getVersion(), nomServeur: config.serveur.nom, ...config.versionsParDefaut, profil: auth.profil, avertissement, reglages: reglages.valeur, machine: reglages.machine, modeTest: pseudoTest, journal: journal.lignes }
     },
     async connexion(test) {
-      const p = test && pseudoTest ? auth.connecterTest(pseudoTest) : await auth.connecter()
-      fenetre?.show(); fenetre?.focus()
-      return p
+      connexions++
+      try {
+        const p = test && pseudoTest ? auth.connecterTest(pseudoTest) : await auth.connecter()
+        fenetre?.show(); fenetre?.focus()
+        return p
+      } finally { connexions--; maj.libre() }
     },
     annulerConnexion: () => auth.annuler(),
     deconnexion: () => auth.deconnecter(),
@@ -146,7 +160,13 @@ function demarrer(): void {
     },
     copierJournal: () => clipboard.writeText(journal.lignes.join('\n')),
     ouvrirLien: url => shell.openExternal(urlSure(String(url))),
-    installerMiseAJour: () => { if (partie) throw new ErreurJoueur('Ferme Minecraft avant de mettre à jour.'); electronUpdater.autoUpdater.quitAndInstall() },
+    miseAJour: () => maj.etat,
+    chercherMiseAJour: () => maj.chercher(),
+    installerMiseAJour() {
+      if (travail || partie) throw new ErreurJoueur('Attends la fin du jeu ou du téléchargement.')
+      if (maj.etat.etat === 'prete') maj.installer()
+    },
+    reporterMiseAJour: () => maj.reporter(),
     fenetre: action => { if (action === 'fermer') fenetre?.close(); else if (action === 'reduire') fenetre?.minimize(); else if (fenetre?.isMaximized()) fenetre.unmaximize(); else fenetre?.maximize() }
   }
   for (const [nom, f] of Object.entries(commandes)) ipcMain.handle(`cmd:${nom}`, async (e, ...a: unknown[]) => {
@@ -157,22 +177,11 @@ function demarrer(): void {
   })
 
   ouvrirFenetre()
-  if (!dev && config.miseAJour.githubProprietaire) surveillerMiseAJour(noter)
-}
-
-function surveillerMiseAJour(noter: (t: string) => void): void {
-  const u = electronUpdater.autoUpdater
-  u.logger = null
-  u.on('download-progress', p => emettre('miseAJour', { etat: 'telechargement', part: p.percent / 100 }))
-  u.on('update-downloaded', i => emettre('miseAJour', { etat: 'prete', version: i.version }))
-  u.on('error', e => noter(`Mise à jour du launcher : ${e.message}`))
-  const chercher = (): void => { u.checkForUpdates().catch(() => {}) }
-  chercher(); setInterval(chercher, 3600000)
 }
 
 function ouvrirFenetre(): void {
   fenetre = new BrowserWindow({
-    width: 1180, height: 720, minWidth: 980, minHeight: 620, frame: false, show: false, backgroundColor: '#08070a', title: 'DestinEvent',
+    width: 1180, height: 720, minWidth: 980, minHeight: 620, frame: false, show: false, backgroundColor: '#0c0710', title: 'DestinEvent',
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, devTools: dev }
   })
   const w = fenetre.webContents

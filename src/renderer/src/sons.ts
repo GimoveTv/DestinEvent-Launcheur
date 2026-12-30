@@ -8,14 +8,17 @@ class Sons {
   private collier: AudioBuffer | null = null
   private horloge = 0
   private actif = false
+  private volume = 0.6
 
-  regler(actif: boolean): void {
-    if (actif === this.actif) return
+  /** Volume de 0 à 100. */
+  regler(actif: boolean, volume: number): void {
+    if (actif === this.actif && volume / 100 === this.volume) return
+    this.volume = volume / 100
     this.actif = actif
     if (actif && !this.ctx) this.ouvrir()
     if (!this.ctx || !this.sortie) return
     if (actif) void this.ctx.resume()
-    this.sortie.gain.setTargetAtTime(actif ? 1 : 0, this.ctx.currentTime, 0.4)
+    this.sortie.gain.setTargetAtTime(actif ? this.volume * 1.6 : 0, this.ctx.currentTime, 0.4)
     clearInterval(this.horloge)
     if (actif) this.horloge = window.setInterval(() => this.tic(), 1000)
     else setTimeout(() => { if (!this.actif) void this.ctx?.suspend() }, 2000)

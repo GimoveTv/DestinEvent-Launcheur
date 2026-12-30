@@ -24,6 +24,7 @@ export function assainir(x: Partial<Reglages> | null | undefined, m: Machine): R
     apresLancement: r.apresLancement === 'garder' ? 'garder' : 'masquer',
     rejoindre: r.rejoindre !== false,
     sons: r.sons !== false,
+    volume: Math.round(borne(r.volume, 0, 100, 60)),
     animations: r.animations !== false
   }
 }

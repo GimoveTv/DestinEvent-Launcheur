@@ -1,0 +1,17 @@
+import type { MiseAJour } from '../../commun/types'
+
+export const jour = (iso: string): string => iso ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+export const vitesse = (o: number): string => o > 1e6 ? `${(o / 1e6).toFixed(1).replace('.', ',')} Mo/s` : `${Math.round(o / 1e3)} Ko/s`
+
+/** État de la mise à jour du launcher, en une phrase. */
+export function etatLauncher(m: MiseAJour): string {
+  switch (m.etat) {
+    case 'inactive': return 'Mise à jour coupée en développement'
+    case 'recherche': return "Recherche d'une mise à jour"
+    case 'a-jour': return 'À jour'
+    case 'echec': return 'Vérification impossible, nouvel essai plus tard'
+    case 'telechargement': return `Version ${m.version} : ${Math.floor(m.part * 100)} %`
+    case 'prete': return m.dans === null ? `Version ${m.version} prête, installée à la fermeture` : `Version ${m.version}, redémarrage dans ${m.dans} s`
+    case 'installation': return `Installation de la version ${m.version}`
+  }
+}

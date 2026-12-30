@@ -1,15 +1,23 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { Demarrage, MiseAJour, Profil, Progression, Reglages } from '../../commun/types'
-import { Accueil } from './ecrans/Accueil'
-import { Connexion } from './ecrans/Connexion'
-import { Logs } from './ecrans/Logs'
-import { Parametres } from './ecrans/Parametres'
+import logo from '../assets/logo.png'
+import type { Demarrage, MiseAJour, Profil, Progression, Reglages, Statut } from '../../commun/types'
+import { Icone, type NomIcone } from './composants/Icone'
+import { Lanceur } from './composants/Lanceur'
 import { Scene } from './composants/Scene'
+import { Accueil } from './ecrans/Accueil'
+import { Actus, type Nouvelles } from './ecrans/Actus'
+import { Connexion } from './ecrans/Connexion'
+import { Joueur } from './ecrans/Joueur'
+import { Journal } from './ecrans/Journal'
+import { Ouverture } from './ecrans/Ouverture'
+import { Parametres } from './ecrans/Parametres'
 import { appeler, message } from './pont'
 import { sons } from './sons'
 
 const REPOS: Progression = { etape: 'repos', libelle: '', detail: '', part: null, vitesse: 0 }
 const MENTION = 'Destin Event — un événement Minecraft live entre fans. Projet non affilié à Netflix ni aux ayants droit de la série.'
+const PAGES = { accueil: 'Accueil', joueur: 'Espace joueur', actus: 'Actualités', journal: 'Logs', parametres: 'Paramètres' } as const
+type Page = keyof typeof PAGES & NomIcone
 const calme = matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export function App(): React.JSX.Element {
@@ -19,11 +27,13 @@ export function App(): React.JSX.Element {
   const [progression, setProgression] = useState(REPOS)
   const [journal, setJournal] = useState<string[]>([])
   const [erreur, setErreur] = useState<string | null>(null)
-  const [maj, setMaj] = useState<MiseAJour>({ etat: 'aucune' })
-  const [panneau, setPanneau] = useState<'parametres' | 'logs' | null>(null)
+  const [maj, setMaj] = useState<MiseAJour>({ etat: 'inactive' })
+  const [page, setPage] = useState<Page>('accueil')
+  const [statut, setStatut] = useState<Statut | null>(null)
+  const [actus, setActus] = useState<Nouvelles>(null)
 
   const demarrer = useCallback(async () => {
-    setDepart(null)
+    setDepart(null); setErreur(null)
     try {
       const d = await appeler(window.destin.demarrage())
       setDepart(d); setProfil(d.profil); setReglages(d.reglages); setJournal([...d.journal])
@@ -33,47 +43,66 @@ export function App(): React.JSX.Element {
     const fins = [
       window.destin.ecouter('progression', setProgression),
       window.destin.ecouter('journal', l => setJournal(j => [...j, ...l].slice(-3000))),
-      window.destin.ecouter('plantage', t => { setErreur(t); setPanneau('logs') }),
+      window.destin.ecouter('plantage', t => { setErreur(t); setPage('journal') }),
       window.destin.ecouter('miseAJour', setMaj)
     ]
+    void appeler(window.destin.miseAJour()).then(setMaj).catch(() => {})
     void demarrer()
     return () => fins.forEach(f => f())
   }, [demarrer])
 
-  const enJeu = progression.etape === 'en-jeu'
-  // Le launcher se tait dès que le jeu est ouvert.
-  useEffect(() => { if (reglages) sons.regler(reglages.sons && !enJeu) }, [reglages, enJeu])
-  const anime = !!reglages?.animations && !calme && !enJeu
-  const enregistrer = async (r: Reglages): Promise<void> => setReglages(await appeler(window.destin.enregistrerReglages(r)))
-  const fermerPanneau = useCallback(() => setPanneau(null), [])
+  // Le serveur est interrogé toutes les trente secondes, les actualités toutes les cinq minutes.
+  const connecte = !!profil
+  useEffect(() => {
+    if (!connecte) return
+    let vivant = true
+    const lireStatut = (): void => { void appeler(window.destin.statut()).then(s => { if (vivant) setStatut(s) }).catch(() => {}) }
+    const lireActus = (): void => { void appeler(window.destin.actus()).then(a => { if (vivant) setActus(a) }).catch(() => { if (vivant) setActus(a => Array.isArray(a) ? a : 'panne') }) }
+    lireStatut(); lireActus()
+    const a = setInterval(lireStatut, 30000), b = setInterval(lireActus, 300000)
+    return () => { vivant = false; clearInterval(a); clearInterval(b) }
+  }, [connecte])
 
+  const enJeu = progression.etape === 'en-jeu', occupe = progression.etape !== 'repos'
+  // Le launcher se tait dès que le jeu est ouvert.
+  useEffect(() => { if (reglages) sons.regler(reglages.sons && !enJeu, reglages.volume) }, [reglages, enJeu])
+  const anime = (reglages?.animations ?? true) && !calme && !enJeu
+  const enregistrer = async (r: Reglages): Promise<void> => setReglages(await appeler(window.destin.enregistrerReglages(r)))
+  const deconnecter = (): void => { void appeler(window.destin.deconnexion()).then(() => { setDepart(d => d && { ...d, avertissement: null }); setProfil(null); setPage('accueil') }).catch(e => setErreur(message(e))) }
+
+  const pret = depart && reglages, dedans = pret && profil
   return (
-    <div className={`app ${anime ? 'anime' : 'fige'} ${profil ? '' : 'porte'}`}>
+    <div className={`app ${anime ? 'anime' : 'fige'} ${dedans ? 'dedans' : 'porte'} ${page === 'accueil' ? '' : 'lecture'}`}>
       {/* On remonte la rue à mesure que le jeu s'installe ; la porte du manoir s'ouvre au lancement. */}
-      <Scene anime={anime} avance={!profil ? 0 : progression.etape === 'repos' ? 0.22 : progression.etape === 'lancement' || enJeu ? 1 : 0.3 + 0.6 * (progression.part ?? 0.2)} porte={progression.etape === 'lancement' || enJeu ? 1 : 0} />
+      <Scene anime={anime} avance={!profil ? 0 : !occupe ? 0.22 : progression.etape === 'lancement' || enJeu ? 1 : 0.3 + 0.6 * (progression.part ?? 0.2)} porte={progression.etape === 'lancement' || enJeu ? 1 : 0} />
+
+      {dedans && <nav className="rail" aria-label="Pages">
+        <img src={logo} alt="" />
+        {(Object.keys(PAGES) as Page[]).map(p => <button key={p} aria-current={page === p ? 'page' : undefined} aria-label={PAGES[p]} onClick={() => setPage(p)}><Icone nom={p} /><span>{PAGES[p]}</span></button>)}
+      </nav>}
+
       <header className="barre-titre">
-        {reglages && <>
-          <button className="icone" aria-pressed={reglages.sons} aria-label={reglages.sons ? 'Couper le son' : 'Activer le son'} title={reglages.sons ? 'Couper le son' : 'Activer le son'} onClick={() => void enregistrer({ ...reglages, sons: !reglages.sons })}>
-            <svg viewBox="0 0 16 16"><path d="M2 6h3l4-3v10L5 10H2z" />{reglages.sons ? <path className="trait" d="M11 5.5c1.3 1.4 1.3 3.6 0 5M13 4c2.2 2.3 2.2 5.700 0 8" /> : <path className="trait" d="M11 6l4 4M15 6l-4 4" />}</svg></button>
-          <button className="icone" aria-label="Logs" title="Logs" aria-expanded={panneau === 'logs'} onClick={() => setPanneau(p => p === 'logs' ? null : 'logs')}><svg viewBox="0 0 16 16"><path className="trait" d="M2 4l4 4-4 4M8 12h6" /></svg></button>
-          <button className="icone" aria-label="Paramètres" title="Paramètres" onClick={() => setPanneau('parametres')}><svg viewBox="0 0 16 16"><path className="trait" d="M2 4.500h7M13 4.500h1M2 11.500h1M7 11.500h7" /><circle className="trait" cx="11" cy="4.500" r="1.800" /><circle className="trait" cx="5" cy="11.500" r="1.800" /></svg></button>
-          <span className="separation" />
-        </>}
-        <button className="icone" aria-label="Réduire" onClick={() => void window.destin.fenetre('reduire')}><svg viewBox="0 0 16 16"><path className="trait" d="M3 8h10" /></svg></button>
-        <button className="icone" aria-label="Agrandir ou rétablir" onClick={() => void window.destin.fenetre('agrandir')}><svg viewBox="0 0 16 16"><path className="trait" d="M3.500 3.500h9v9h-9z" /></svg></button>
-        <button className="icone fermer" aria-label="Fermer" onClick={() => void window.destin.fenetre('fermer')}><svg viewBox="0 0 16 16"><path className="trait" d="M4 4l8 8M12 4l-8 8" /></svg></button>
+        {reglages && <button aria-pressed={reglages.sons} aria-label={reglages.sons ? 'Couper le son' : 'Activer le son'} title={reglages.sons ? 'Couper le son' : 'Activer le son'} onClick={() => void enregistrer({ ...reglages, sons: !reglages.sons })}><Icone nom={reglages.sons ? 'son' : 'muet'} /></button>}
+        <button aria-label="Réduire" onClick={() => void window.destin.fenetre('reduire')}><Icone nom="reduire" /></button>
+        <button aria-label="Agrandir ou rétablir" onClick={() => void window.destin.fenetre('agrandir')}><Icone nom="agrandir" /></button>
+        <button className="fermer" aria-label="Fermer" onClick={() => void window.destin.fenetre('fermer')}><Icone nom="fermer" /></button>
       </header>
 
-      {!depart || !reglages ? <main className="chargement" role="status">{erreur ? <><p>{erreur}</p><button onClick={() => { setErreur(null); void demarrer() }}>Réessayer</button></> : 'Ouverture…'}</main>
+      {!pret || maj.etat === 'installation' ? <Ouverture maj={maj} erreur={erreur} reessayer={() => void demarrer()} />
         : !profil ? <Connexion depart={depart} erreurInitiale={depart.avertissement} surConnexion={p => { setErreur(null); setProfil(p) }} reessayer={() => void demarrer()} />
-          : <Accueil profil={profil} nomServeur={depart.nomServeur} progression={progression} reglages={reglages} anime={anime} surErreur={setErreur}
-              surDeconnexion={() => void appeler(window.destin.deconnexion()).then(() => { setDepart({ ...depart, avertissement: null }); setProfil(null) }).catch(e => setErreur(message(e)))} />}
+          : page === 'joueur' ? <Joueur profil={profil} anime={anime} occupe={occupe} surDeconnexion={deconnecter} />
+            : page === 'actus' ? <Actus actus={actus} />
+              : page === 'journal' ? <Journal lignes={journal} />
+                : page === 'parametres' ? <Parametres reglages={reglages} machine={depart.machine} maj={maj} version={depart.version} occupe={occupe} surChange={enregistrer} surErreur={setErreur} />
+                  : <Accueil depart={depart} statut={statut} actus={actus} maj={maj} versActus={() => setPage('actus')} />}
 
-      {erreur && depart && <div className="bandeau" role="alert"><p>{erreur}</p><button className="lien" onClick={() => setPanneau('logs')}>Voir les logs</button><button className="icone" aria-label="Fermer le message" onClick={() => setErreur(null)}>✕</button></div>}
-      {maj.etat === 'prete' && !enJeu && <div className="bandeau maj" role="status"><p>La version {maj.version} du launcher est prête.</p><button className="lien" onClick={() => void appeler(window.destin.installerMiseAJour()).catch(e => setErreur(message(e)))}>Redémarrer</button></div>}
-      {panneau === 'logs' && <Logs lignes={journal} fermer={fermerPanneau} />}
-      {panneau === 'parametres' && depart && reglages && <Parametres reglages={reglages} machine={depart.machine} occupe={progression.etape !== 'repos'} surChange={enregistrer} fermer={fermerPanneau} surErreur={setErreur} />}
-      <footer className="mention">{MENTION}{depart && <span>v{depart.version}</span>}</footer>
+      {dedans && <Lanceur profil={profil} nomServeur={depart.nomServeur} statut={statut} progression={progression} reglages={reglages} anime={anime} surErreur={setErreur} versJoueur={() => setPage('joueur')} />}
+
+      {pret && <div className="avis">
+        {erreur && <div className="bandeau" role="alert"><p>{erreur}</p>{profil && page !== 'journal' && <button className="lien" onClick={() => setPage('journal')}>Voir les logs</button>}<button className="lien" onClick={() => setErreur(null)}>Fermer</button></div>}
+        {maj.etat === 'prete' && maj.dans !== null && <div className="bandeau maj" role="status"><p>Le launcher passe en version {maj.version} et redémarre dans {maj.dans} s.</p><button className="lien" onClick={() => void window.destin.reporterMiseAJour()}>Plus tard</button></div>}
+      </div>}
+      <footer className="mention">{MENTION}</footer>
     </div>
   )
 }

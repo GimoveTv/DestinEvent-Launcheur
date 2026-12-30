@@ -1,0 +1,56 @@
+# À chaque envoi sur « main », publie une version si le numéro de package.json est nouveau.
+# Les launchers installés la reçoivent ensuite tout seuls.
+name: Publier le launcher
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: publication
+
+jobs:
+  publier:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Comparer les versions
+        id: version
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $publiees = gh api "repos/$env:GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name'
+          if ($LASTEXITCODE) { throw 'Lecture des versions impossible' }
+          $nouvelle = -not (@($publiees) | Where-Object { $_ -ieq "v$v" })
+          "numero=$v" >> $env:GITHUB_OUTPUT
+          "nouvelle=$("$nouvelle".ToLower())" >> $env:GITHUB_OUTPUT
+          if (-not $nouvelle) { "::notice::La version $v est déjà publiée. Augmente version dans package.json pour en publier une autre." }
+
+      - uses: actions/setup-node@v4
+        if: steps.version.outputs.nouvelle == 'true'
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Compiler et tester
+        if: steps.version.outputs.nouvelle == 'true'
+        run: |
+          npm ci
+          if ($LASTEXITCODE) { exit 1 }
+          npm run build
+          exit $LASTEXITCODE
+
+      - name: Publier
+        if: steps.version.outputs.nouvelle == 'true'
+        run: |
+          $v = '${{ steps.version.outputs.numero }}'
+          $exe = "dist/DestinEvent-Installateur-$v.exe"
+          gh release create "v$v" $exe "$exe.blockmap" dist/latest.yml --title "DestinEvent $v" --generate-notes --target $env:GITHUB_SHA
+          exit $LASTEXITCODE

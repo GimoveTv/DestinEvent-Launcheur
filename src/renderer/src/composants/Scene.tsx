@@ -40,7 +40,7 @@ void main() {
 
   // Ciel : couvercle de nuages, rougeur derrière la colline
   float n = nuages(vec2(p.x * 2.4 + temps * .012, p.y * 5. - temps * .004));
-  vec3 rouge = vec3(.42, .075, .06);
+  vec3 rouge = vec3(.40, .055, .17);
   vec3 col = mix(vec3(.030, .026, .036), rouge * .62, exp(-max(p.y, 0.) * 5.2) * (.55 + .45 * n));
   col += vec3(.055, .04, .045) * smoothstep(.45, .9, n) * smoothstep(-.05, .3, p.y);
 

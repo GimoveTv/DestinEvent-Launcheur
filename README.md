@@ -75,18 +75,25 @@ Ce que le launcher fait chez le joueur (`%APPDATA%\DestinEvent`) :
 npm run build
 ```
 
-Résultat : `dist/DestinEvent-Installateur-1.0.0.exe`. Il n'est pas signé : Windows affichera « Éditeur inconnu » (Informations complémentaires → Exécuter quand même). Seul un certificat de signature payant retire ce message.
+Résultat : `dist/DestinEvent-Installateur-<version>.exe`. Il n'est pas signé : Windows affichera « Éditeur inconnu » (Informations complémentaires → Exécuter quand même). Seul un certificat de signature payant retire ce message.
 
 ## 5. Mise à jour automatique
 
-1. Crée un dépôt GitHub public et remplis `miseAJour.githubProprietaire` et `githubDepot`. Fais-le **avant** de donner le launcher aux joueurs : une version compilée sans dépôt ne se mettra jamais à jour seule.
-2. Pour chaque version : augmente `version` dans `package.json`, lance `npm run build`.
-3. Crée une release GitHub nommée `v1.0.1` et joins les trois fichiers de `dist/` : le `.exe`, le `.exe.blockmap` et `latest.yml`.
+**Pour publier :** augmente `version` dans `package.json`, puis envoie sur `main` (*Commit* et *Push* dans GitHub Desktop). [`publier.yml`](.github/workflows/publier.yml) teste, compile et crée la release en quelques minutes. L'avancement est dans l'onglet **Actions** du dépôt. Si le numéro n'a pas changé, rien n'est publié.
+
+**Chez le joueur :**
+
+- À l'ouverture, une nouvelle version est téléchargée et installée sans rien demander, puis le launcher se rouvre. « Ouvrir sans attendre » la garde pour la fermeture.
+- S'il est déjà ouvert, il cherche toutes les heures. Il prévient quinze secondes avant de redémarrer, jamais pendant une partie, une installation ou une connexion.
+- Sans réseau, il s'ouvre au bout de huit secondes. Une version qui refuse de s'installer n'est pas retentée en boucle.
+
+Le dépôt doit rester public : c'est là que les launchers lisent les versions. À la main, il faut joindre à la release `v<version>` les trois fichiers de `dist/` : le `.exe`, le `.exe.blockmap` et `latest.yml`.
 
 ## Organisation
 
-- `src/main/services/` : `auth` (Microsoft → Xbox → Minecraft), `synchro` (mods), `telechargement` (SHA-1, reprises), `java`, `minecraft` (NeoForge et lancement), `statut` (serveur et actus).
+- `src/main/services/` : `auth` (Microsoft → Xbox → Minecraft), `synchro` (mods), `telechargement` (SHA-1, reprises), `java`, `minecraft` (NeoForge et lancement), `statut` (serveur et actus), `miseAJour` (le launcher lui-même).
 - `src/preload/` : la seule passerelle avec l'interface (`contextIsolation`, `sandbox`).
-- `src/renderer/` : l'interface. Pour changer le logo : `assets/logo.png`.
+- `src/renderer/` : l'interface. `ecrans/` contient une page par fichier, `composants/` ce qu'elles partagent.
+- Logo : remplace `build/logo-source.png` (PNG transparent), puis lance `npm run logo`. L'icône de l'application est refaite avec.
 
 Le jeton Minecraft reste dans le processus principal. La session Microsoft est chiffrée par Windows, et les logs copiés masquent les jetons et le nom Windows du joueur.

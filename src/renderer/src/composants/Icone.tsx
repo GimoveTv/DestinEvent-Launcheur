@@ -1,0 +1,14 @@
+/** Pictogrammes au trait, sur une grille de 24. */
+const TRACES = {
+  accueil: 'M4 11l8-7 8 7M6 9.500V20h12V9.500M10 20v-6h4v6',
+  joueur: 'M8 4h8v8H8zM5 20v-2.500c0-2 1.500-3.500 3.500-3.500h7c2 0 3.500 1.500 3.500 3.500V20',
+  actus: 'M4 5h13v14H6c-1.100 0-2-.9-2-2zM17 9h3v8c0 1.100-.9 2-2 2h-1M7 9h7M7 12.500h7M7 16h4',
+  journal: 'M4 5h16v14H4zM7.500 9.500l3 2.500-3 2.500M12.500 15h4',
+  parametres: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5',
+  son: 'M4 9.500h3.500L12 6v12l-4.500-3.500H4zM15.500 9.500c1.300 1.500 1.300 3.500 0 5M18 7c2.700 3 2.700 7 0 10',
+  muet: 'M4 9.500h3.500L12 6v12l-4.500-3.500H4zM16 10l4 4M20 10l-4 4',
+  reduire: 'M6 12h12', agrandir: 'M6.500 6.500h11v11h-11z', fermer: 'M6.500 6.500l11 11M17.500 6.500l-11 11'
+} as const
+
+export type NomIcone = keyof typeof TRACES
+export const Icone = ({ nom }: { nom: NomIcone }): React.JSX.Element => <svg className="picto" viewBox="0 0 24 24" aria-hidden="true"><path d={TRACES[nom]} /></svg>

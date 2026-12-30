@@ -27,15 +27,22 @@ export interface Reglages {
   apresLancement: 'masquer' | 'garder'
   rejoindre: boolean
   sons: boolean
+  /** De 0 à 100. */
+  volume: number
   animations: boolean
 }
 
 export interface Machine { ramTotaleGo: number; ramMinGo: number; ramMaxGo: number; ramConseilleeGo: number }
 export interface Demarrage {
-  version: string; nomServeur: string; profil: Profil | null; avertissement: string | null
+  version: string; nomServeur: string; minecraft: string; neoforge: string; profil: Profil | null; avertissement: string | null
   reglages: Reglages; machine: Machine; modeTest: string | null; journal: string[]
 }
-export type MiseAJour = { etat: 'aucune' } | { etat: 'telechargement'; part: number } | { etat: 'prete'; version: string }
+export type MiseAJour =
+  | { etat: 'inactive' | 'recherche' | 'a-jour' | 'echec' }
+  | { etat: 'telechargement'; version: string; part: number }
+  /** « dans » : secondes avant le redémarrage, ou null quand il attend la fermeture ou la fin de la partie. */
+  | { etat: 'prete'; version: string; dans: number | null }
+  | { etat: 'installation'; version: string }
 
 export type Resultat<T> = { ok: true; valeur: T } | { ok: false; erreur: string }
 
@@ -56,11 +63,14 @@ export interface Commandes {
   enregistrerReglages(r: Reglages): Reglages
   copierJournal(): void
   ouvrirLien(url: string): void
+  miseAJour(): MiseAJour
+  chercherMiseAJour(): void
   installerMiseAJour(): void
+  reporterMiseAJour(): void
   fenetre(action: 'reduire' | 'agrandir' | 'fermer'): void
 }
 export type NomCommande = keyof Commandes
-export const COMMANDES: NomCommande[] = ['demarrage', 'connexion', 'annulerConnexion', 'deconnexion', 'statut', 'actus', 'jouer', 'annuler', 'reparer', 'viderCache', 'ouvrirDossier', 'choisirJava', 'enregistrerReglages', 'copierJournal', 'ouvrirLien', 'installerMiseAJour', 'fenetre']
+export const COMMANDES: NomCommande[] = ['demarrage', 'connexion', 'annulerConnexion', 'deconnexion', 'statut', 'actus', 'jouer', 'annuler', 'reparer', 'viderCache', 'ouvrirDossier', 'choisirJava', 'enregistrerReglages', 'copierJournal', 'ouvrirLien', 'miseAJour', 'chercherMiseAJour', 'installerMiseAJour', 'reporterMiseAJour', 'fenetre']
 
 export interface Evenements { progression: Progression; journal: string[]; plantage: string; miseAJour: MiseAJour }
 

@@ -1,38 +1,38 @@
-import { useEffect, useRef, useState } from 'react'
-import type { Machine, Reglages } from '../../../commun/types'
+import { useState } from 'react'
+import type { Machine, MiseAJour, Reglages } from '../../../commun/types'
+import { etatLauncher } from '../format'
 import { appeler, message } from '../pont'
 
-interface Props { reglages: Reglages; machine: Machine; occupe: boolean; surChange(r: Reglages): Promise<void>; fermer(): void; surErreur(t: string): void }
+interface Props { reglages: Reglages; machine: Machine; maj: MiseAJour; version: string; occupe: boolean; surChange(r: Reglages): Promise<void>; surErreur(t: string): void }
 
 const TAILLES: [number, number][] = [[1280, 720], [1600, 900], [1920, 1080], [2560, 1440]]
-const ONGLETS = ['Performances', 'Affichage', 'Lancement', 'Ambiance', 'Fichiers'] as const
+const ONGLETS = ['Performances', 'Affichage', 'Lancement', 'Ambiance', 'Fichiers', 'Launcher'] as const
 
 function Bascule({ nom, aide, active, changer }: { nom: string; aide: string; active: boolean; changer(v: boolean): void }): React.JSX.Element {
   return <label className="bascule large"><span>{nom}<small>{aide}</small></span><input type="checkbox" checked={active} onChange={e => changer(e.target.checked)} /><i /></label>
 }
 
-export function Parametres({ reglages: r, machine: m, occupe, surChange, fermer, surErreur }: Props): React.JSX.Element {
-  const dialogue = useRef<HTMLDialogElement>(null)
+export function Parametres({ reglages: r, machine: m, maj, version, occupe, surChange, surErreur }: Props): React.JSX.Element {
   const [onglet, setOnglet] = useState<(typeof ONGLETS)[number]>('Performances')
   const [ram, setRam] = useState(r.ramGo)
+  const [volume, setVolume] = useState(r.volume)
   const [info, setInfo] = useState('')
-  useEffect(() => { dialogue.current?.showModal() }, [])
   const changer = (x: Partial<Reglages>): void => { void surChange({ ...r, ...x }).catch(e => surErreur(message(e))) }
   const faire = async (f: () => Promise<string>): Promise<void> => { try { setInfo(await f()) } catch (e) { setInfo(message(e)) } }
   const taille = `${r.largeur}x${r.hauteur}`
   const conseil = ram < 3 ? 'Trop peu : le jeu risque de saccader.' : ram > m.ramConseilleeGo + 2 ? 'Plus que nécessaire : garde de la place pour Windows et le vocal.' : ram === m.ramConseilleeGo ? 'Valeur conseillée pour ton PC.' : `Conseillé pour ton PC : ${m.ramConseilleeGo} Go.`
   const place = (v: number): string => `${(v - m.ramMinGo) / (m.ramMaxGo - m.ramMinGo) * 100}%`
   const poser = (): void => { if (ram !== r.ramGo) changer({ ramGo: ram }) }
+  const poserVolume = (): void => { if (volume !== r.volume) changer({ volume }) }
 
   return (
-    <dialog ref={dialogue} className="parametres verre" aria-labelledby="titre-parametres" onClose={fermer} onClick={e => { if (e.target === dialogue.current) dialogue.current.close() }}>
+    <main className="page parametres">
+      <h1>Paramètres</h1>
       <div className="contenu">
         <nav aria-label="Rubriques">
-          <h2 id="titre-parametres">Paramètres</h2>
           {ONGLETS.map(o => <button key={o} aria-current={o === onglet} onClick={() => { setOnglet(o); setInfo('') }}>{o}</button>)}
         </nav>
-        <section key={onglet} aria-label={onglet}>
-          <button className="icone" aria-label="Fermer les paramètres" onClick={() => dialogue.current?.close()}><svg viewBox="0 0 16 16"><path className="trait" d="M4 4l8 8M12 4l-8 8" /></svg></button>
+        <section key={onglet} className="defile" aria-label={onglet}>
           <h3>{onglet}</h3>
           {onglet === 'Performances' && <>
             <div className="ram">
@@ -57,6 +57,8 @@ export function Parametres({ reglages: r, machine: m, occupe, surChange, fermer,
           </>}
           {onglet === 'Ambiance' && <>
             <Bascule nom="Sons" aide="Bourdonnement, tic-tac et bruits du launcher." active={r.sons} changer={v => changer({ sons: v })} />
+            <fieldset disabled={!r.sons} className="volume"><label htmlFor="volume">Volume</label><output htmlFor="volume">{volume} %</output>
+              <input id="volume" type="range" min={0} max={100} step={5} value={volume} style={{ '--rempli': `${volume}%` } as React.CSSProperties} onChange={e => setVolume(Number(e.target.value))} onPointerUp={poserVolume} onKeyUp={poserVolume} onBlur={poserVolume} /></fieldset>
             <Bascule nom="Animations" aide="Ville, cendre et glitchs. À couper sur un PC modeste." active={r.animations} changer={v => changer({ animations: v })} />
           </>}
           {onglet === 'Fichiers' && <>
@@ -69,13 +71,22 @@ export function Parametres({ reglages: r, machine: m, occupe, surChange, fermer,
             <h4>Fichiers du jeu</h4>
             <div className="boutons">
               <button onClick={() => void window.destin.ouvrirDossier()}>Ouvrir le dossier</button>
-              <button disabled={occupe} onClick={() => { dialogue.current?.close(); void appeler(window.destin.reparer()).catch(e => surErreur(message(e))) }}>Réparer</button>
+              <button disabled={occupe} onClick={() => void appeler(window.destin.reparer()).catch(e => surErreur(message(e)))}>Réparer</button>
               <button disabled={occupe} onClick={() => void faire(async () => `${(await appeler(window.destin.viderCache()) / 1e6).toFixed(0)} Mo libérés`)}>Vider le cache</button>
             </div>
             <p className="aide" role="status">{info || '« Réparer » revérifie chaque fichier. Tes réglages du jeu sont gardés.'}</p>
           </>}
+          {onglet === 'Launcher' && <>
+            <h4>Version {version}</h4>
+            <p role="status">{etatLauncher(maj)}</p>
+            <p className="aide">Le launcher se met à jour tout seul à l'ouverture. S'il est déjà ouvert, il cherche une nouvelle version toutes les heures et ne redémarre jamais pendant une partie.</p>
+            <div className="boutons">
+              {maj.etat === 'prete' ? <button disabled={occupe} onClick={() => void appeler(window.destin.installerMiseAJour()).catch(e => surErreur(message(e)))}>Installer maintenant</button>
+                : <button disabled={maj.etat !== 'a-jour' && maj.etat !== 'echec'} onClick={() => void window.destin.chercherMiseAJour()}>Chercher une mise à jour</button>}
+            </div>
+          </>}
         </section>
       </div>
-    </dialog>
+    </main>
   )
 }
