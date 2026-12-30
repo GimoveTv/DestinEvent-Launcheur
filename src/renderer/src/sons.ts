@@ -45,6 +45,17 @@ class Sons {
     o.start(t); o.stop(t + 0.04)
   }
 
+  /** Un souffle grave quand la main approche du bouton. */
+  frole(): void {
+    const c = this.ctx
+    if (!this.actif || !c) return
+    const t = c.currentTime, o = new OscillatorNode(c, { type: 'sine', frequency: 74 }), g = new GainNode(c, { gain: 0 })
+    g.gain.setTargetAtTime(0.22, t, 0.03); g.gain.setTargetAtTime(0, t + 0.12, 0.12)
+    o.frequency.exponentialRampToValueAtTime(42, t + 0.6)
+    o.connect(g).connect(this.sortie!)
+    o.start(t); o.stop(t + 0.9)
+  }
+
   /** Le collier qui se referme : bouton « Jouer ». */
   claquer(): void {
     if (!this.actif || !this.ctx || !this.collier) return

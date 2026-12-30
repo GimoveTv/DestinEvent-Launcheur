@@ -147,7 +147,7 @@ function demarrer(): void {
     copierJournal: () => clipboard.writeText(journal.lignes.join('\n')),
     ouvrirLien: url => shell.openExternal(urlSure(String(url))),
     installerMiseAJour: () => { if (partie) throw new ErreurJoueur('Ferme Minecraft avant de mettre à jour.'); electronUpdater.autoUpdater.quitAndInstall() },
-    fenetre: action => { if (action === 'fermer') fenetre?.close(); else fenetre?.minimize() }
+    fenetre: action => { if (action === 'fermer') fenetre?.close(); else if (action === 'reduire') fenetre?.minimize(); else if (fenetre?.isMaximized()) fenetre.unmaximize(); else fenetre?.maximize() }
   }
   for (const [nom, f] of Object.entries(commandes)) ipcMain.handle(`cmd:${nom}`, async (e, ...a: unknown[]) => {
     // Seule notre page, dans son cadre principal, peut donner des ordres.

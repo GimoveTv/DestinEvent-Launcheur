@@ -57,7 +57,7 @@ export interface Commandes {
   copierJournal(): void
   ouvrirLien(url: string): void
   installerMiseAJour(): void
-  fenetre(action: 'reduire' | 'fermer'): void
+  fenetre(action: 'reduire' | 'agrandir' | 'fermer'): void
 }
 export type NomCommande = keyof Commandes
 export const COMMANDES: NomCommande[] = ['demarrage', 'connexion', 'annulerConnexion', 'deconnexion', 'statut', 'actus', 'jouer', 'annuler', 'reparer', 'viderCache', 'ouvrirDossier', 'choisirJava', 'enregistrerReglages', 'copierJournal', 'ouvrirLien', 'installerMiseAJour', 'fenetre']

@@ -4,6 +4,7 @@ import { Accueil } from './ecrans/Accueil'
 import { Connexion } from './ecrans/Connexion'
 import { Logs } from './ecrans/Logs'
 import { Parametres } from './ecrans/Parametres'
+import { Scene } from './composants/Scene'
 import { appeler, message } from './pont'
 import { sons } from './sons'
 
@@ -48,7 +49,8 @@ export function App(): React.JSX.Element {
 
   return (
     <div className={`app ${anime ? 'anime' : 'fige'} ${profil ? '' : 'porte'}`}>
-      <div className="decor" aria-hidden="true"><i className="fond" /><i className="brume" /><i className="voile" /><i className="grain" /></div>
+      {/* On remonte la rue à mesure que le jeu s'installe ; la porte du manoir s'ouvre au lancement. */}
+      <Scene anime={anime} avance={!profil ? 0 : progression.etape === 'repos' ? 0.22 : progression.etape === 'lancement' || enJeu ? 1 : 0.3 + 0.6 * (progression.part ?? 0.2)} porte={progression.etape === 'lancement' || enJeu ? 1 : 0} />
       <header className="barre-titre">
         {reglages && <>
           <button className="icone" aria-pressed={reglages.sons} aria-label={reglages.sons ? 'Couper le son' : 'Activer le son'} title={reglages.sons ? 'Couper le son' : 'Activer le son'} onClick={() => void enregistrer({ ...reglages, sons: !reglages.sons })}>
@@ -58,10 +60,11 @@ export function App(): React.JSX.Element {
           <span className="separation" />
         </>}
         <button className="icone" aria-label="Réduire" onClick={() => void window.destin.fenetre('reduire')}><svg viewBox="0 0 16 16"><path className="trait" d="M3 8h10" /></svg></button>
+        <button className="icone" aria-label="Agrandir ou rétablir" onClick={() => void window.destin.fenetre('agrandir')}><svg viewBox="0 0 16 16"><path className="trait" d="M3.500 3.500h9v9h-9z" /></svg></button>
         <button className="icone fermer" aria-label="Fermer" onClick={() => void window.destin.fenetre('fermer')}><svg viewBox="0 0 16 16"><path className="trait" d="M4 4l8 8M12 4l-8 8" /></svg></button>
       </header>
 
-      {!depart || !reglages ? <main className="chargement" role="status">{erreur ?? 'Ouverture…'}</main>
+      {!depart || !reglages ? <main className="chargement" role="status">{erreur ? <><p>{erreur}</p><button onClick={() => { setErreur(null); void demarrer() }}>Réessayer</button></> : 'Ouverture…'}</main>
         : !profil ? <Connexion depart={depart} erreurInitiale={depart.avertissement} surConnexion={p => { setErreur(null); setProfil(p) }} reessayer={() => void demarrer()} />
           : <Accueil profil={profil} nomServeur={depart.nomServeur} progression={progression} reglages={reglages} anime={anime} surErreur={setErreur}
               surDeconnexion={() => void appeler(window.destin.deconnexion()).then(() => { setDepart({ ...depart, avertissement: null }); setProfil(null) }).catch(e => setErreur(message(e)))} />}
