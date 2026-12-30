@@ -95,5 +95,6 @@ Le dépôt doit rester public : c'est là que les launchers lisent les versions.
 - `src/preload/` : la seule passerelle avec l'interface (`contextIsolation`, `sandbox`).
 - `src/renderer/` : l'interface. `ecrans/` contient une page par fichier, `composants/` ce qu'elles partagent.
 - Logo : remplace `build/logo-source.png` (PNG transparent), puis lance `npm run logo`. L'icône de l'application est refaite avec.
+- Musique de fond : `src/renderer/assets/musique.mp3`. « Cornfield Chase » de Rafael Krux, publié sur FreePD et signalé en CC0 (domaine public). Pour en changer, remplace le fichier par un morceau que tu as le droit de diffuser.
 
 Le jeton Minecraft reste dans le processus principal. La session Microsoft est chiffrée par Windows, et les logs copiés masquent les jetons et le nom Windows du joueur.

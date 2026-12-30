@@ -56,7 +56,7 @@ export function Parametres({ reglages: r, machine: m, maj, version, occupe, surC
             <Bascule nom="Masquer le launcher pendant la partie" aide="Il revient quand tu quittes le jeu." active={r.apresLancement === 'masquer'} changer={v => changer({ apresLancement: v ? 'masquer' : 'garder' })} />
           </>}
           {onglet === 'Ambiance' && <>
-            <Bascule nom="Sons" aide="Bourdonnement, tic-tac et bruits du launcher." active={r.sons} changer={v => changer({ sons: v })} />
+            <Bascule nom="Sons" aide="Musique de fond et bruits du launcher. Coupés pendant le jeu." active={r.sons} changer={v => changer({ sons: v })} />
             <fieldset disabled={!r.sons} className="volume"><label htmlFor="volume">Volume</label><output htmlFor="volume">{volume} %</output>
               <input id="volume" type="range" min={0} max={100} step={5} value={volume} style={{ '--rempli': `${volume}%` } as React.CSSProperties} onChange={e => setVolume(Number(e.target.value))} onPointerUp={poserVolume} onKeyUp={poserVolume} onBlur={poserVolume} /></fieldset>
             <Bascule nom="Animations" aide="Ville, cendre et glitchs. À couper sur un PC modeste." active={r.animations} changer={v => changer({ animations: v })} />
