@@ -6,7 +6,9 @@ export interface Config {
   /** Vide : navigateur du joueur, retour sur http://localhost. Sinon : fenêtre du launcher, retour sur cette adresse. */
   microsoftRedirection: string
   serveur: { nom: string; hote: string; port: number }
-  urls: { manifestes: string[]; actus: string; etat: string; session: string }
+  urls: { site: string; manifestes: string[]; actus: string; etat: string; session: string }
+  /** Service qui confirme l'identité d'un compte Minecraft. */
+  mojang: string
   versionsParDefaut: { minecraft: string; neoforge: string }
   miseAJour: { githubProprietaire: string; githubDepot: string }
 }
@@ -14,7 +16,10 @@ export interface Config {
 /** Le launcher installé ne lit que son fichier ; les variables DESTIN_* ne servent qu'au développement. */
 export function chargerConfig(racine: string, dev: boolean, env: NodeJS.ProcessEnv = process.env): Config {
   const c = JSON.parse(readFileSync(join(racine, 'config', 'launcher.config.json'), 'utf8')) as Config
+  c.mojang = 'https://sessionserver.mojang.com'
   if (dev) {
+    if (env.DESTIN_SITE) { c.urls.site = env.DESTIN_SITE; c.urls.actus = `${env.DESTIN_SITE}/api/actus`; c.urls.etat = c.urls.session = `${env.DESTIN_SITE}/api/etat` }
+    if (env.DESTIN_MOJANG) c.mojang = env.DESTIN_MOJANG
     if (env.DESTIN_CLIENT_ID) { c.microsoftClientId = env.DESTIN_CLIENT_ID; c.microsoftRedirection = env.DESTIN_REDIRECTION ?? '' }
     if (env.DESTIN_MANIFESTE) c.urls.manifestes = [env.DESTIN_MANIFESTE]
     if (env.DESTIN_ACTUS) c.urls.actus = env.DESTIN_ACTUS

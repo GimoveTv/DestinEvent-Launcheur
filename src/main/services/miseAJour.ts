@@ -25,7 +25,8 @@ interface Options {
 /**
  * Mise à jour du launcher, sans aucun clic.
  * À l'ouverture : on cherche, on télécharge, on installe et on redémarre avant d'afficher l'accueil.
- * Ensuite : on cherche toutes les heures, puis on installe après un compte à rebours, dès que le joueur est libre.
+ * Ensuite : on cherche toutes les heures, puis on installe après un compte à rebours si le joueur ne fait rien.
+ * Une version arrivée pendant une partie ne la coupe jamais : à la fermeture du jeu, le joueur choisit « Maintenant » ou « Plus tard ».
  */
 export class MiseAJourLauncher {
   etat: MiseAJour = { etat: 'inactive' }
@@ -36,6 +37,7 @@ export class MiseAJourLauncher {
   private horloge: ReturnType<typeof setInterval> | undefined
   private cible = ''
   private reportee = false
+  private apresJeu = false
   private readonly delais
 
   constructor(private moteur: Moteur, private o: Options) {
@@ -77,12 +79,26 @@ export class MiseAJourLauncher {
   reporter(): void {
     this.reportee = true
     clearInterval(this.rebours); this.rebours = undefined
-    if (this.etat.etat === 'prete') this.changer({ ...this.etat, dans: null })
+    if (this.etat.etat === 'prete') this.changer({ ...this.etat, dans: null, propose: false })
     this.continuer()
   }
 
   /** Une partie ou une installation vient de finir : on reprend là où on en était. */
-  libre(): void { if (this.etat.etat === 'prete' && !this.reportee) this.compter() }
+  libre(): void {
+    if (this.etat.etat !== 'prete' || this.reportee || this.o.occupe()) return
+    if (this.apresJeu) this.changer({ ...this.etat, dans: null, propose: true })
+    else this.compter()
+  }
+
+  /** Une partie commence : ce qui attend, ou arrive d'ici sa fin, sera proposé et non imposé. */
+  jeuOuvert(): void {
+    this.apresJeu = true
+    clearInterval(this.rebours); this.rebours = undefined
+    if (this.etat.etat === 'prete') this.changer({ ...this.etat, dans: null, propose: false })
+  }
+
+  /** La partie est finie. Sans rien à installer, on revient au fonctionnement habituel. */
+  jeuFerme(): void { this.libre(); if (this.etat.etat !== 'prete') this.apresJeu = false }
 
   installer(): void {
     if (this.o.occupe()) return
@@ -102,7 +118,7 @@ export class MiseAJourLauncher {
     // Une version déjà tentée et toujours pas en place ne doit jamais faire redémarrer le launcher en boucle.
     const echouee = this.tentee() === this.cible
     if (echouee) { this.reportee = true; this.o.noter(`Le launcher ${this.cible} n'a pas pu s'installer seul. Nouvel essai à la fermeture.`) }
-    this.changer({ etat: 'prete', version: this.cible, dans: null })
+    this.changer({ etat: 'prete', version: this.cible, dans: null, propose: false })
     if (!this.ouverte && !this.reportee) this.installer()
     else { this.continuer(); this.libre() }
   }
@@ -111,9 +127,9 @@ export class MiseAJourLauncher {
     if (this.rebours || this.o.occupe()) return
     let reste = this.delais.rebours
     const battre = (): void => {
-      if (this.o.occupe()) { clearInterval(this.rebours); this.rebours = undefined; this.changer({ etat: 'prete', version: this.cible, dans: null }); return }
+      if (this.o.occupe()) { clearInterval(this.rebours); this.rebours = undefined; this.changer({ etat: 'prete', version: this.cible, dans: null, propose: false }); return }
       if (reste <= 0) { this.installer(); return }
-      this.changer({ etat: 'prete', version: this.cible, dans: reste-- })
+      this.changer({ etat: 'prete', version: this.cible, dans: reste--, propose: false })
     }
     this.rebours = setInterval(battre, 1000)
     battre()

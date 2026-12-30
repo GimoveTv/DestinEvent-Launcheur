@@ -11,7 +11,7 @@ export function etatLauncher(m: MiseAJour): string {
     case 'a-jour': return 'À jour'
     case 'echec': return 'Vérification impossible, nouvel essai plus tard'
     case 'telechargement': return `Version ${m.version} : ${Math.floor(m.part * 100)} %`
-    case 'prete': return m.dans === null ? `Version ${m.version} prête, installée à la fermeture` : `Version ${m.version}, redémarrage dans ${m.dans} s`
+    case 'prete': return m.propose ? `Version ${m.version} prête` : m.dans === null ? `Version ${m.version} prête, installée au prochain redémarrage` : `Version ${m.version}, redémarrage dans ${m.dans} s`
     case 'installation': return `Installation de la version ${m.version}`
   }
 }

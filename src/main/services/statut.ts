@@ -45,14 +45,16 @@ export async function ping(hote: string, port: number, delai = 5000): Promise<Re
   })
 }
 
-interface EtatDistant { maintenance?: boolean; maintenance_message?: string }
+interface EtatDistant { maintenance?: boolean; maintenance_message?: string; boucle?: unknown; phase?: unknown }
 const sansHtml = (t: unknown): string => String(t ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').trim()
 
 export async function lireStatut(c: Config): Promise<Statut> {
+  const lire = (url: string): Promise<EtatDistant | null> => url ? lireJson<EtatDistant>(url, { cache: 'no-store' }, 8000).catch(() => null) : Promise.resolve(null)
+  const etat = lire(c.urls.etat)
   const [distant, jeu, session] = await Promise.all([
-    c.urls.etat ? lireJson<EtatDistant>(c.urls.etat, { cache: 'no-store' }, 8000).catch(() => null) : null,
+    etat,
     ping(c.serveur.hote, c.serveur.port).catch(() => null),
-    c.urls.session ? lireJson<{ boucle?: unknown; phase?: unknown }>(c.urls.session, { cache: 'no-store' }, 8000).catch(() => null) : null
+    c.urls.session === c.urls.etat ? etat : lire(c.urls.session)
   ])
   const message = texteBrut(jeu?.description)
   const boucle = session?.boucle ? `Boucle ${String(session.boucle).slice(0, 4)}${session.phase ? ` · ${String(session.phase).slice(0, 40)}` : ''}` : /boucle\s+\d+/i.exec(message)?.[0] ?? null

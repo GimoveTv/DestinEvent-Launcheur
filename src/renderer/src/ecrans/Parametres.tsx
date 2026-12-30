@@ -6,7 +6,7 @@ import { appeler, message } from '../pont'
 interface Props { reglages: Reglages; machine: Machine; maj: MiseAJour; version: string; occupe: boolean; surChange(r: Reglages): Promise<void>; surErreur(t: string): void }
 
 const TAILLES: [number, number][] = [[1280, 720], [1600, 900], [1920, 1080], [2560, 1440]]
-const ONGLETS = ['Performances', 'Affichage', 'Lancement', 'Ambiance', 'Fichiers', 'Launcher'] as const
+const ONGLETS = ['Performances', 'Affichage', 'Lancement', 'Ambiance', 'Fichiers', 'Launcher', 'Staff'] as const
 
 function Bascule({ nom, aide, active, changer }: { nom: string; aide: string; active: boolean; changer(v: boolean): void }): React.JSX.Element {
   return <label className="bascule large"><span>{nom}<small>{aide}</small></span><input type="checkbox" checked={active} onChange={e => changer(e.target.checked)} /><i /></label>
@@ -79,11 +79,16 @@ export function Parametres({ reglages: r, machine: m, maj, version, occupe, surC
           {onglet === 'Launcher' && <>
             <h4>Version {version}</h4>
             <p role="status">{etatLauncher(maj)}</p>
-            <p className="aide">Le launcher se met à jour tout seul à l'ouverture. S'il est déjà ouvert, il cherche une nouvelle version toutes les heures et ne redémarre jamais pendant une partie.</p>
+            <p className="aide">Le launcher se met à jour tout seul à l'ouverture. S'il est déjà ouvert, il cherche une nouvelle version toutes les heures. Il ne coupe jamais une partie : il attend que tu quittes le jeu, puis te demande.</p>
             <div className="boutons">
               {maj.etat === 'prete' ? <button disabled={occupe} onClick={() => void appeler(window.destin.installerMiseAJour()).catch(e => surErreur(message(e)))}>Installer maintenant</button>
                 : <button disabled={maj.etat !== 'a-jour' && maj.etat !== 'echec'} onClick={() => void window.destin.chercherMiseAJour()}>Chercher une mise à jour</button>}
             </div>
+          </>}
+          {onglet === 'Staff' && <>
+            <Bascule nom="Accès Panel Staff" aide="Réservé à l'équipe de l'événement." active={r.accesStaff} changer={v => changer({ accesStaff: v })} />
+            {r.accesStaff && <><p className="aide">Le panel s'ouvre dans sa propre fenêtre et demande ton pseudo et ton mot de passe staff.</p>
+              <div className="boutons"><button className="plein" onClick={() => void appeler(window.destin.ouvrirPanel()).catch(e => surErreur(message(e)))}>Ouvrir le panel</button></div></>}
           </>}
         </section>
       </div>

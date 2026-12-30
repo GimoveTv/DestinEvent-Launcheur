@@ -9,10 +9,10 @@ Tout se règle dans [`config/launcher.config.json`](config/launcher.config.json)
 | `microsoftClientId` | Identifiant de l'application Microsoft. Au départ : celui du modèle Selvania, repris de ton panneau (étape 1) |
 | `microsoftRedirection` | Adresse de retour de cet identifiant. **À vider (`""`) quand tu mets ton propre `CLIENT_ID`** |
 | `serveur` | Nom, adresse et port du serveur Minecraft |
-| `urls.manifestes` | Adresses de la liste des mods. La deuxième ne sert que si la première répond « 404 » |
-| `urls.actus` | Actualités, au format de `news.json` |
-| `urls.etat` | `config.json` du panneau : `maintenance: true` bloque le bouton Jouer |
-| `urls.session` | Facultatif : un JSON `{"boucle": 3, "phase": "Alarme"}`. Sans lui, la boucle est lue dans le MOTD s'il contient « Boucle 3 » |
+| `urls.site` | Adresse du site : amis, messages et panneau staff passent par elle |
+| `urls.manifestes` | Adresse de la liste des mods |
+| `urls.actus` | Actualités, écrites dans le panneau staff |
+| `urls.etat`, `urls.session` | État du serveur, boucle en cours et maintenance, qui bloque le bouton Jouer |
 | `miseAJour` | Compte et dépôt GitHub pour la mise à jour automatique du launcher |
 
 Ce fichier part chez les joueurs : n'y mets jamais de mot de passe. Un `CLIENT_ID` est public, ce n'est pas un secret.
@@ -59,9 +59,8 @@ La commande remplit `launcher/web/launcher/manifeste/` avec `manifest.json`, le 
 - Les mods des autres auteurs sont téléchargés chez Modrinth, à la source. Leur liste est dans `outils/mods_tiers/index.json`.
 - Pour une nouvelle version du mod : remplace le `.jar` dans `joueurs/mods`, relance la commande, renvoie le dossier. Les joueurs l'ont au clic suivant sur Jouer.
 - Envoie `manifest.json` **en dernier**, pour qu'aucun joueur ne lise une liste dont les fichiers ne sont pas encore là.
-- Tant que ce dossier n'est pas en ligne, le launcher lit la liste du panneau actuel (`/instances/?instance=destinevent`), sans le pack de ressources.
 
-Exemples : [`exemples/manifest.json`](exemples/manifest.json) et [`exemples/news.json`](exemples/news.json). Pour les actualités, `tag` et `link` sont facultatifs ; un `tag` contenant « Teaser » met l'annonce en avant.
+Exemples : [`exemples/manifest.json`](exemples/manifest.json) et [`exemples/news.json`](exemples/news.json). Pour les actualités, qui s'écrivent dans le panneau staff, `tag` et `link` sont facultatifs ; un `tag` contenant « Teaser » met l'annonce en avant.
 
 Ce que le launcher fait chez le joueur (`%APPDATA%\DestinEvent`) :
 
@@ -75,7 +74,7 @@ Ce que le launcher fait chez le joueur (`%APPDATA%\DestinEvent`) :
 npm run build
 ```
 
-Résultat : `dist/DestinEvent-Installateur-<version>.exe`. Il n'est pas signé : Windows affichera « Éditeur inconnu » (Informations complémentaires → Exécuter quand même). Seul un certificat de signature payant retire ce message.
+Résultat : `dist/DestinEvent-Installateur-<version>.exe`. Les versions précédentes sont effacées de `dist` après une compilation réussie. Il n'est pas signé : Windows affichera « Éditeur inconnu » (Informations complémentaires → Exécuter quand même). Seul un certificat de signature payant retire ce message.
 
 ## 5. Mise à jour automatique
 
@@ -85,13 +84,20 @@ Résultat : `dist/DestinEvent-Installateur-<version>.exe`. Il n'est pas signé :
 
 - À l'ouverture, une nouvelle version est téléchargée et installée sans rien demander, puis le launcher se rouvre. « Ouvrir sans attendre » la garde pour la fermeture.
 - S'il est déjà ouvert, il cherche toutes les heures. Il prévient quinze secondes avant de redémarrer, jamais pendant une partie, une installation ou une connexion.
+- Pendant une partie, il ne fait rien. À la fermeture de Minecraft, il propose « Maintenant » ou « Plus tard ».
 - Sans réseau, il s'ouvre au bout de huit secondes. Une version qui refuse de s'installer n'est pas retentée en boucle.
 
 Le dépôt doit rester public : c'est là que les launchers lisent les versions. À la main, il faut joindre à la release `v<version>` les trois fichiers de `dist/` : le `.exe`, le `.exe.blockmap` et `latest.yml`.
 
+## 6. Amis, messages et panneau staff
+
+- **Amis** : le joueur prouve son compte auprès de Mojang, comme pour entrer sur un serveur. Le site ne reçoit jamais son jeton Minecraft. Les messages sont effacés du site après 90 jours.
+- **Accès Panel Staff** : coupé au départ (*Paramètres*, onglet *Staff*). Il ouvre le panneau du site dans une fenêtre à part, qui ne peut aller nulle part ailleurs. Le mot de passe est vérifié par le site, jamais par le launcher.
+- **Ordre de mise en ligne** : le site d'abord, le launcher ensuite. Depuis la version 0.0.6, il lit `/api`.
+
 ## Organisation
 
-- `src/main/services/` : `auth` (Microsoft → Xbox → Minecraft), `synchro` (mods), `telechargement` (SHA-1, reprises), `java`, `minecraft` (NeoForge et lancement), `statut` (serveur et actus), `miseAJour` (le launcher lui-même).
+- `src/main/services/` : `auth` (Microsoft → Xbox → Minecraft), `synchro` (mods), `telechargement` (SHA-1, reprises), `java`, `minecraft` (NeoForge et lancement), `statut` (serveur et actus), `miseAJour` (le launcher lui-même), `amis` (amis et messages). `fenetrePanel.ts` ouvre le panneau staff.
 - `src/preload/` : la seule passerelle avec l'interface (`contextIsolation`, `sandbox`).
 - `src/renderer/` : l'interface. `ecrans/` contient une page par fichier, `composants/` ce qu'elles partagent.
 - Logo : remplace `build/logo-source.png` (PNG transparent), puis lance `npm run logo`. L'icône de l'application est refaite avec.

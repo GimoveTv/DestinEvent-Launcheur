@@ -5,6 +5,7 @@ import { Icone, type NomIcone } from './composants/Icone'
 import { Lanceur } from './composants/Lanceur'
 import { Scene } from './composants/Scene'
 import { Accueil } from './ecrans/Accueil'
+import { Amis, type EtatAmis } from './ecrans/Amis'
 import { Actus, type Nouvelles } from './ecrans/Actus'
 import { Connexion } from './ecrans/Connexion'
 import { Joueur } from './ecrans/Joueur'
@@ -16,7 +17,7 @@ import { sons } from './sons'
 
 const REPOS: Progression = { etape: 'repos', libelle: '', detail: '', part: null, vitesse: 0 }
 const MENTION = 'Destin Event — un événement Minecraft live entre fans. Projet non affilié à Netflix ni aux ayants droit de la série.'
-const PAGES = { accueil: 'Accueil', joueur: 'Espace joueur', actus: 'Actualités', journal: 'Logs', parametres: 'Paramètres' } as const
+const PAGES = { accueil: 'Accueil', joueur: 'Espace joueur', amis: 'Amis', actus: 'Actualités', journal: 'Logs', parametres: 'Paramètres' } as const
 type Page = keyof typeof PAGES & NomIcone
 const calme = matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -31,6 +32,7 @@ export function App(): React.JSX.Element {
   const [page, setPage] = useState<Page>('accueil')
   const [statut, setStatut] = useState<Statut | null>(null)
   const [actus, setActus] = useState<Nouvelles>(null)
+  const [amis, setAmis] = useState<EtatAmis>(null)
 
   const demarrer = useCallback(async () => {
     setDepart(null); setErreur(null)
@@ -63,6 +65,16 @@ export function App(): React.JSX.Element {
     return () => { vivant = false; clearInterval(a); clearInterval(b) }
   }, [connecte])
 
+  // Amis et présence, toutes les quinze secondes.
+  const lireAmis = useCallback(async () => { try { setAmis(await appeler(window.destin.amis())) } catch (e) { setAmis({ panne: message(e) }) } }, [])
+  useEffect(() => {
+    if (!connecte) return
+    void lireAmis()
+    const h = setInterval(() => void lireAmis(), 15000)
+    return () => { clearInterval(h); setAmis(null) }
+  }, [connecte, lireAmis])
+  const attente = amis && 'amis' in amis ? amis.recues.length + amis.amis.reduce((n, a) => n + a.nonLus, 0) : 0
+
   const enJeu = progression.etape === 'en-jeu', occupe = progression.etape !== 'repos'
   // Le launcher se tait dès que le jeu est ouvert.
   useEffect(() => { if (reglages) sons.regler(reglages.sons && !enJeu, reglages.volume) }, [reglages, enJeu])
@@ -78,7 +90,8 @@ export function App(): React.JSX.Element {
 
       {dedans && <nav className="rail" aria-label="Pages">
         <img src={logo} alt="" />
-        {(Object.keys(PAGES) as Page[]).map(p => <button key={p} aria-current={page === p ? 'page' : undefined} aria-label={PAGES[p]} onClick={() => setPage(p)}><Icone nom={p} /><span>{PAGES[p]}</span></button>)}
+        {(Object.keys(PAGES) as Page[]).map(p => <button key={p} aria-current={page === p ? 'page' : undefined} aria-label={PAGES[p]} onClick={() => setPage(p)}><Icone nom={p} />{p === 'amis' && attente > 0 && <b aria-label={`${attente} en attente`}>{Math.min(attente, 99)}</b>}<span>{PAGES[p]}</span></button>)}
+        {reglages.accesStaff && <button aria-label="Panel staff" onClick={() => void appeler(window.destin.ouvrirPanel()).catch(e => setErreur(message(e)))}><Icone nom="staff" /><span>Panel staff</span></button>}
       </nav>}
 
       <header className="barre-titre">
@@ -91,7 +104,7 @@ export function App(): React.JSX.Element {
       {!pret || maj.etat === 'installation' ? <Ouverture maj={maj} erreur={erreur} reessayer={() => void demarrer()} />
         : !profil ? <Connexion depart={depart} erreurInitiale={depart.avertissement} surConnexion={p => { setErreur(null); setProfil(p) }} reessayer={() => void demarrer()} />
           : page === 'joueur' ? <Joueur profil={profil} anime={anime} occupe={occupe} surDeconnexion={deconnecter} />
-            : page === 'actus' ? <Actus actus={actus} />
+            : page === 'amis' ? <Amis amis={amis} relire={lireAmis} /> : page === 'actus' ? <Actus actus={actus} />
               : page === 'journal' ? <Journal lignes={journal} />
                 : page === 'parametres' ? <Parametres reglages={reglages} machine={depart.machine} maj={maj} version={depart.version} occupe={occupe} surChange={enregistrer} surErreur={setErreur} />
                   : <Accueil depart={depart} statut={statut} actus={actus} maj={maj} versActus={() => setPage('actus')} />}
@@ -100,6 +113,7 @@ export function App(): React.JSX.Element {
 
       {pret && <div className="avis">
         {erreur && <div className="bandeau" role="alert"><p>{erreur}</p>{profil && page !== 'journal' && <button className="lien" onClick={() => setPage('journal')}>Voir les logs</button>}<button className="lien" onClick={() => setErreur(null)}>Fermer</button></div>}
+        {maj.etat === 'prete' && maj.propose && <div className="bandeau maj" role="status"><p>La version {maj.version} du launcher est prête. L'installer ?</p><button className="plein" onClick={() => void appeler(window.destin.installerMiseAJour()).catch(e => setErreur(message(e)))}>Maintenant</button><button onClick={() => void window.destin.reporterMiseAJour()}>Plus tard</button></div>}
         {maj.etat === 'prete' && maj.dans !== null && <div className="bandeau maj" role="status"><p>Le launcher passe en version {maj.version} et redémarre dans {maj.dans} s.</p><button className="lien" onClick={() => void window.destin.reporterMiseAJour()}>Plus tard</button></div>}
       </div>}
       <footer className="mention">{MENTION}</footer>

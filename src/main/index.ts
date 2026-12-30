@@ -6,8 +6,10 @@ import { join } from 'node:path'
 import type { Commandes, Evenements, NomCommande, Progression } from '../commun/types'
 import { chargerConfig } from './config'
 import { fenetreMicrosoft } from './fenetreMicrosoft'
+import { fenetrePanel, fermerPanel } from './fenetrePanel'
 import { Journal } from './journal'
 import { ReglagesFichier } from './reglages'
+import { Communaute } from './services/amis'
 import { Auth, expliquer } from './services/auth'
 import { assurerJava } from './services/java'
 import { lancer, Minecraft, rapportPlantage } from './services/minecraft'
@@ -41,6 +43,8 @@ function demarrer(): void {
     { disponible: () => safeStorage.isEncryptionAvailable(), chiffrer: t => safeStorage.encryptString(t), dechiffrer: b => safeStorage.decryptString(b) },
     url => shell.openExternal(url), noter,
     config.microsoftRedirection, (url, retour, signal) => fenetreMicrosoft(fenetre, url, retour, signal))
+
+  const communaute = new Communaute({ site: config.urls.site, mojang: config.mojang, compte: () => auth.compte(), essai: dev && !!process.env.DESTIN_MOJANG })
 
   let travail: AbortController | null = null, partie = false, connexions = 0
   electronUpdater.autoUpdater.logger = null
@@ -87,6 +91,7 @@ function demarrer(): void {
   function suivre(java: string, args: string[], jeton: string): void {
     const debut = Date.now(), p = lancer(java, args, jeu, t => noter(jeton.length > 8 ? t.replaceAll(jeton, '<jeton masqué>') : t))
     partie = true
+    maj.jeuOuvert()
     let visible = false, clos = false
     const montrer = (): void => {
       if (visible || clos) return
@@ -104,7 +109,7 @@ function demarrer(): void {
       const rapport = await rapportPlantage(jeu, debut).catch(() => null)
       if (rapport) noter(rapport)
       if (fenetre && !fenetre.isDestroyed()) fenetre.show()
-      maj.libre()
+      maj.jeuFerme()
       if (erreur || code !== 0 || rapport) emettre('plantage', erreur ? `Minecraft n'a pas pu démarrer : ${erreur.message}` : "Minecraft s'est arrêté à cause d'une erreur. Copie les logs et envoie-les au staff.")
     }
     p.on('error', e => void finir(null, e)).on('exit', c => void finir(c))
@@ -127,7 +132,7 @@ function demarrer(): void {
       } finally { connexions--; maj.libre() }
     },
     annulerConnexion: () => auth.annuler(),
-    deconnexion: () => auth.deconnecter(),
+    async deconnexion() { await communaute.quitter(); await auth.deconnecter() },
     statut: () => lireStatut(config),
     actus: () => recupererActus(config),
     jouer: () => preparer(true, false),
@@ -156,7 +161,9 @@ function demarrer(): void {
     },
     enregistrerReglages(r) {
       if (r?.java && !/[\\/]javaw?\.exe$/i.test(r.java)) throw new ErreurJoueur('Le chemin Java doit finir par java.exe ou javaw.exe.')
-      return reglages.enregistrer(r)
+      const v = reglages.enregistrer(r)
+      if (!v.accesStaff) fermerPanel()
+      return v
     },
     copierJournal: () => clipboard.writeText(journal.lignes.join('\n')),
     ouvrirLien: url => shell.openExternal(urlSure(String(url))),
@@ -167,13 +174,22 @@ function demarrer(): void {
       if (maj.etat.etat === 'prete') maj.installer()
     },
     reporterMiseAJour: () => maj.reporter(),
+    amis: () => communaute.amis(),
+    ajouterAmi: pseudo => communaute.ajouter(String(pseudo).trim()),
+    agirAmi: (uuid, geste) => communaute.agir(String(uuid), geste),
+    messages: uuid => communaute.messages(String(uuid)),
+    envoyerMessage: (uuid, texte) => communaute.ecrire(String(uuid), String(texte)),
+    ouvrirPanel() {
+      if (!reglages.valeur.accesStaff) throw new ErreurJoueur("Active d'abord l'accès au panel staff dans les paramètres.")
+      fenetrePanel(config.urls.site)
+    },
     fenetre: action => { if (action === 'fermer') fenetre?.close(); else if (action === 'reduire') fenetre?.minimize(); else if (fenetre?.isMaximized()) fenetre.unmaximize(); else fenetre?.maximize() }
   }
   for (const [nom, f] of Object.entries(commandes)) ipcMain.handle(`cmd:${nom}`, async (e, ...a: unknown[]) => {
     // Seule notre page, dans son cadre principal, peut donner des ordres.
     if (e.sender !== fenetre?.webContents || e.senderFrame !== fenetre.webContents.mainFrame) return { ok: false, erreur: 'Refusé' }
     try { return { ok: true, valeur: await (f as (...x: unknown[]) => unknown)(...a) } }
-    catch (x) { const erreur = expliquer(x); noter(`${nom} : ${erreur}`); return { ok: false, erreur } }
+    catch (x) { const erreur = expliquer(x); if (nom !== 'amis' && nom !== 'messages') noter(`${nom} : ${erreur}`); return { ok: false, erreur } }
   })
 
   ouvrirFenetre()
@@ -189,7 +205,7 @@ function ouvrirFenetre(): void {
     if (dev && process.env.DESTIN_INVISIBLE) { fenetre?.setPosition(-6000, 0); fenetre?.showInactive() } // essais automatiques
     else fenetre?.show()
   })
-  fenetre.on('closed', () => { fenetre = null })
+  fenetre.on('closed', () => { fenetre = null; fermerPanel() })
   w.setWindowOpenHandler(() => ({ action: 'deny' }))
   w.on('will-navigate', e => e.preventDefault())
   if (dev && process.env.ELECTRON_RENDERER_URL) void fenetre.loadURL(process.env.ELECTRON_RENDERER_URL)

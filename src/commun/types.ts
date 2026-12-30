@@ -30,6 +30,8 @@ export interface Reglages {
   /** De 0 à 100. */
   volume: number
   animations: boolean
+  /** Montre l'entrée du panel staff. Coupé par défaut. */
+  accesStaff: boolean
 }
 
 export interface Machine { ramTotaleGo: number; ramMinGo: number; ramMaxGo: number; ramConseilleeGo: number }
@@ -40,9 +42,16 @@ export interface Demarrage {
 export type MiseAJour =
   | { etat: 'inactive' | 'recherche' | 'a-jour' | 'echec' }
   | { etat: 'telechargement'; version: string; part: number }
-  /** « dans » : secondes avant le redémarrage, ou null quand il attend la fermeture ou la fin de la partie. */
-  | { etat: 'prete'; version: string; dans: number | null }
+  /** « dans » : secondes avant le redémarrage, ou null quand il attend. « propose » : la partie vient de finir, on demande au joueur. */
+  | { etat: 'prete'; version: string; dans: number | null; propose: boolean }
   | { etat: 'installation'; version: string }
+
+export type Presence = 'en-jeu' | 'en-ligne' | 'hors-ligne'
+export interface Ami { uuid: string; pseudo: string; presence: Presence; vu: number | null; nonLus: number }
+export interface Amis { amis: Ami[]; recues: Ami[]; envoyees: Ami[]; bloques: Ami[]; recents: { uuid: string; pseudo: string; vu: number }[] }
+export interface MessageAmi { id: number; moi: boolean; texte: string; date: number; lu: boolean }
+export const GESTES = ['accepter', 'retirer', 'bloquer', 'debloquer'] as const
+export type Geste = (typeof GESTES)[number]
 
 export type Resultat<T> = { ok: true; valeur: T } | { ok: false; erreur: string }
 
@@ -67,10 +76,16 @@ export interface Commandes {
   chercherMiseAJour(): void
   installerMiseAJour(): void
   reporterMiseAJour(): void
+  amis(): Amis
+  ajouterAmi(pseudo: string): 'ami' | 'demande'
+  agirAmi(uuid: string, geste: Geste): void
+  messages(uuid: string): MessageAmi[]
+  envoyerMessage(uuid: string, texte: string): MessageAmi
+  ouvrirPanel(): void
   fenetre(action: 'reduire' | 'agrandir' | 'fermer'): void
 }
 export type NomCommande = keyof Commandes
-export const COMMANDES: NomCommande[] = ['demarrage', 'connexion', 'annulerConnexion', 'deconnexion', 'statut', 'actus', 'jouer', 'annuler', 'reparer', 'viderCache', 'ouvrirDossier', 'choisirJava', 'enregistrerReglages', 'copierJournal', 'ouvrirLien', 'miseAJour', 'chercherMiseAJour', 'installerMiseAJour', 'reporterMiseAJour', 'fenetre']
+export const COMMANDES: NomCommande[] = ['demarrage', 'connexion', 'annulerConnexion', 'deconnexion', 'statut', 'actus', 'jouer', 'annuler', 'reparer', 'viderCache', 'ouvrirDossier', 'choisirJava', 'enregistrerReglages', 'copierJournal', 'ouvrirLien', 'miseAJour', 'chercherMiseAJour', 'installerMiseAJour', 'reporterMiseAJour', 'amis', 'ajouterAmi', 'agirAmi', 'messages', 'envoyerMessage', 'ouvrirPanel', 'fenetre']
 
 export interface Evenements { progression: Progression; journal: string[]; plantage: string; miseAJour: MiseAJour }
 

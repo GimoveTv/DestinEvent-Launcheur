@@ -3,13 +3,13 @@
   "microsoftRedirection": "https://login.live.com/oauth20_desktop.srf",
   "serveur": { "nom": "Destin Event", "hote": "91.197.6.19", "port": 21495 },
   "urls": {
+    "site": "https://destinevent.alwaysdata.net",
     "manifestes": [
-      "https://destinevent.alwaysdata.net/launcher/manifeste/manifest.json",
-      "https://destinevent.alwaysdata.net/instances/?instance=destinevent"
+      "https://destinevent.alwaysdata.net/launcher/manifeste/manifest.json"
     ],
-    "actus": "https://destinevent.alwaysdata.net/articles",
-    "etat": "https://destinevent.alwaysdata.net/config",
-    "session": ""
+    "actus": "https://destinevent.alwaysdata.net/api/actus",
+    "etat": "https://destinevent.alwaysdata.net/api/etat",
+    "session": "https://destinevent.alwaysdata.net/api/etat"
   },
   "versionsParDefaut": { "minecraft": "1.21.1", "neoforge": "21.1.248" },
   "miseAJour": { "githubProprietaire": "GimoveTv", "githubDepot": "DestinEvent-Launcheur" }

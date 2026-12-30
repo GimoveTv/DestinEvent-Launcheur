@@ -25,7 +25,8 @@ export function assainir(x: Partial<Reglages> | null | undefined, m: Machine): R
     rejoindre: r.rejoindre !== false,
     sons: r.sons !== false,
     volume: Math.round(borne(r.volume, 0, 100, 60)),
-    animations: r.animations !== false
+    animations: r.animations !== false,
+    accesStaff: r.accesStaff === true
   }
 }
 

@@ -32,16 +32,25 @@ describe('mise à jour du launcher', () => {
   })
   it("n'attend pas un téléchargement bloqué, puis prévient avant de redémarrer", async () => {
     creer(); moteur.emit('update-available', { version: '1.1.0' }); await passer(30100); expect(ouvert).toBe(true)
-    moteur.emit('update-downloaded', { version: '1.1.0' }); expect(maj.etat).toEqual({ etat: 'prete', version: '1.1.0', dans: 15 })
+    moteur.emit('update-downloaded', { version: '1.1.0' }); expect(maj.etat).toEqual({ etat: 'prete', version: '1.1.0', dans: 15, propose: false })
     await passer(10000); expect(moteur.quitAndInstall).not.toHaveBeenCalled()
     await passer(6000); expect(moteur.quitAndInstall).toHaveBeenCalledOnce()
   })
-  it('ne coupe jamais une partie, puis reprend après', async () => {
+  it('attend la fin d\'une installation du jeu, puis reprend', async () => {
     creer(); moteur.emit('update-not-available'); await passer(3600000); expect(moteur.checkForUpdates).toHaveBeenCalledTimes(2)
     occupe = true; moteur.emit('update-available', { version: '1.1.0' }); moteur.emit('update-downloaded', { version: '1.1.0' })
     await passer(600000); expect(moteur.quitAndInstall).not.toHaveBeenCalled(); expect(maj.etat).toMatchObject({ etat: 'prete', dans: null })
     occupe = false; maj.libre(); await passer(5000); occupe = true; await passer(30000); expect(moteur.quitAndInstall).not.toHaveBeenCalled()
     occupe = false; maj.libre(); await passer(16000); expect(moteur.quitAndInstall).toHaveBeenCalledOnce()
+  })
+  it('ne coupe jamais une partie : propose « Maintenant » ou « Plus tard » à sa fermeture', async () => {
+    creer(); moteur.emit('update-not-available'); await passer(0)
+    occupe = true; maj.jeuOuvert(); moteur.emit('update-available', { version: '1.1.0' }); moteur.emit('update-downloaded', { version: '1.1.0' })
+    await passer(7200000); expect(maj.etat).toEqual({ etat: 'prete', version: '1.1.0', dans: null, propose: false })
+    occupe = false; maj.jeuFerme(); expect(maj.etat).toEqual({ etat: 'prete', version: '1.1.0', dans: null, propose: true })
+    await passer(600000); expect(moteur.quitAndInstall).not.toHaveBeenCalled()
+    maj.reporter(); expect(maj.etat).toMatchObject({ propose: false }); maj.libre(); await passer(60000); expect(moteur.quitAndInstall).not.toHaveBeenCalled()
+    maj.installer(); expect(moteur.quitAndInstall).toHaveBeenCalledOnce()
   })
   it('respecte « Plus tard »', async () => {
     creer(); moteur.emit('update-available', { version: '1.1.0' }); maj.reporter(); await passer(0); expect(ouvert).toBe(true)
