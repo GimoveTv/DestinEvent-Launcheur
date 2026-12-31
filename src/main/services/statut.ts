@@ -48,7 +48,7 @@ export async function ping(hote: string, port: number, delai = 5000): Promise<Re
 interface EtatDistant { maintenance?: boolean; maintenance_message?: string; boucle?: unknown; phase?: unknown }
 const sansHtml = (t: unknown): string => String(t ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').trim()
 
-export const lireDirect = async (c: Config): Promise<{ n: string; t: string }> => { const o = await lireJson<{ n?: unknown; t?: unknown }>(`${c.urls.site}/direct.json`, { cache: 'no-store' }, 5000); return { n: String(o.n ?? ''), t: String(o.t ?? '') } }
+export const lireDirect = async (c: Config): Promise<{ n: string; t: string; s: string }> => { const o = await lireJson<{ n?: unknown; t?: unknown; s?: unknown }>(`${c.urls.site}/direct.json`, { cache: 'no-store' }, 5000); return { n: String(o.n ?? ''), t: String(o.t ?? ''), s: String(o.s ?? '') } }
 
 /** Rien si le launcher est ouvert. Une panne du site lève une erreur : elle ne ferme ni ne rouvre le launcher. */
 export function lireFermeture(o: unknown): Fermeture | null {
@@ -75,14 +75,22 @@ export async function recupererRegie(c: Config): Promise<Regie> {
   return lireRegie(o, (t0 + Date.now()) / 2)
 }
 
-export async function lireStatut(c: Config): Promise<Statut> {
+/** Ce qu'on sait déjà entre deux lectures : le serveur de jeu est interrogé à chaque fois, le site toutes les trente secondes. */
+export interface Memoire { quand: number; etat: EtatDistant | null; session: EtatDistant | null; enLigne: boolean }
+export const memoireVide = (): Memoire => ({ quand: 0, etat: null, session: null, enLigne: false })
+
+export async function lireStatut(c: Config, m: Memoire = memoireVide(), frais = true): Promise<Statut> {
   const lire = (url: string): Promise<EtatDistant | null> => url ? lireJson<EtatDistant>(url, { cache: 'no-store' }, 8000).catch(() => null) : Promise.resolve(null)
-  const etat = lire(c.urls.etat)
+  const relire = frais || Math.abs(Date.now() - m.quand) > 30000, etat = relire ? lire(c.urls.etat) : m.etat
+  const joindre = (): ReturnType<typeof ping> => ping(c.serveur.hote, c.serveur.port, 4000)
   const [distant, jeu, session] = await Promise.all([
     etat,
-    ping(c.serveur.hote, c.serveur.port).catch(() => null),
-    c.urls.session === c.urls.etat ? etat : lire(c.urls.session)
+    // Un paquet perdu ne ferme pas le serveur : s'il répondait juste avant, on lui laisse une seconde chance.
+    joindre().catch(() => m.enLigne ? new Promise(ok => setTimeout(ok, 1000)).then(joindre).catch(() => null) : null),
+    !relire ? m.session : c.urls.session === c.urls.etat ? etat : lire(c.urls.session)
   ])
+  if (relire) Object.assign(m, { quand: Date.now(), etat: distant, session })
+  m.enLigne = !!jeu
   const message = texteBrut(jeu?.description)
   const boucle = session?.boucle ? `Boucle ${String(session.boucle).slice(0, 4)}${session.phase ? ` · ${String(session.phase).slice(0, 40)}` : ''}` : /boucle\s+\d+/i.exec(message)?.[0] ?? null
   const joueurs = { joueurs: jeu?.players?.online ?? 0, max: jeu?.players?.max ?? 0 }
@@ -97,7 +105,7 @@ export function lireActus(brut: unknown): Actu[] {
     let lien: string | null = null
     try { if (a.link) lien = urlSure(String(a.link)) } catch { /* lien douteux : ignoré */ }
     const d = new Date(a.publish_date)
-    return { titre: sansHtml(a.title).slice(0, 120), contenu: sansHtml(a.content).slice(0, 1500), auteur: sansHtml(a.author).slice(0, 40), etiquette: sansHtml(a.tag).slice(0, 24), date: isNaN(+d) ? '' : d.toISOString(), lien }
+    return { id: String(a.id ?? `${a.publish_date}${a.title}`).slice(0, 200).replaceAll(',', ' '), titre: sansHtml(a.title).slice(0, 120), contenu: sansHtml(a.content).slice(0, 1500), auteur: sansHtml(a.author).slice(0, 40), etiquette: sansHtml(a.tag).slice(0, 24), date: isNaN(+d) ? '' : d.toISOString(), lien }
   }).sort((x, y) => y.date.localeCompare(x.date))
 }
 export const recupererActus = async (c: Config): Promise<Actu[]> => c.urls.actus ? lireActus(await lireJson(c.urls.actus, { cache: 'no-store' }, 8000)) : []

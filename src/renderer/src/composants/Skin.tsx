@@ -19,18 +19,30 @@ export async function sansFauxChapeau(image: string): Promise<string> {
 
 /** Derniers skins reçus : une liste qui se redessine ne clignote pas. Le processus principal décide quand redemander. */
 const vus = new Map<string, Skin>()
-export function useSkin(uuid: string, version?: string | null): Skin | null {
-  const [skin, setSkin] = useState(vus.get(uuid) ?? null)
+const nu = (uuid: string): string => uuid.replaceAll('-', '').toLowerCase()
+const droit = async (s: Skin): Promise<Skin> => s.ancien ? { ...s, image: await sansFauxChapeau(s.image) } : s
+/** Un joueur a changé de tenue pendant qu'on montrait sa copie : tous ses portraits à l'écran suivent. */
+const abonnes = new Set<(uuid: string, s: Skin) => void>()
+let branche = false
+function brancher(): void {
+  if (branche) return
+  branche = true
+  window.destin.ecouter('skin', ({ uuid, skin }) => void droit(skin).then(s => { vus.set(uuid, s); for (const f of abonnes) f(uuid, s) }).catch(() => {}))
+}
+export function useSkin(joueur: string, version?: string | null): Skin | null {
+  const uuid = nu(joueur), [skin, setSkin] = useState(vus.get(uuid) ?? null)
   useEffect(() => {
     let vivant = true, essais = 0, h = 0
+    const suivre = (u: string, s: Skin): void => { if (u === uuid) setSkin(s) }
+    brancher(); abonnes.add(suivre)
     setSkin(vus.get(uuid) ?? null)
-    const lire = (): void => void appeler(window.destin.skin(uuid)).then(async s => s?.ancien ? { ...s, image: await sansFauxChapeau(s.image) } : s).catch(() => null).then(s => {
+    const lire = (): void => void appeler(window.destin.skin(uuid)).then(s => s && droit(s)).catch(() => null).then(s => {
       if (s) vus.set(uuid, s)
       if (!vivant) return
       if (s) setSkin(s); else if (essais++ < 3) h = window.setTimeout(lire, 65000)
     })
     lire()
-    return () => { vivant = false; clearTimeout(h) }
+    return () => { vivant = false; clearTimeout(h); abonnes.delete(suivre) }
   }, [uuid, version])
   return skin
 }

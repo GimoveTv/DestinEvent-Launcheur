@@ -14,7 +14,7 @@ export function Accueil({ depart, statut, actus, maj, occupe, versActus, surErre
       <div className="affiche"><img className="logo" src={logo} alt="DestinEvent" /><p className="accroche">Vous êtes déjà venus.</p></div>
       <div className="fiches">
         <section className={`fiche serveur ${statut?.etat ?? 'inconnu'}`} role="status">
-          <h2>{depart.nomServeur}</h2>
+          <h2>{depart.nomServeur}{statut && <small className="direct" title="Actualisé tout seul">En direct</small>}</h2>
           <strong><i />{statut ? TITRES[statut.etat] : 'Recherche…'}</strong>
           <p>{statut?.etat === 'en-ligne' ? `${statut.joueurs} / ${statut.max} ${statut.max > 1 ? 'joueurs' : 'joueur'}${statut.boucle ? ` · ${statut.boucle}` : ''}` : statut?.etat === 'hors-ligne' ? 'Le serveur ne répond pas pour le moment.' : statut?.message}</p>
         </section>

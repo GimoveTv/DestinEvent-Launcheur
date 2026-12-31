@@ -53,7 +53,7 @@ export interface TempsJeu { total: number; parties: number; longue: number; dern
 /** Le personnage du joueur, vu par le serveur. viesMax vaut 0 pour le staff, qui ne joue pas ses vies. */
 export interface MonPersonnage { nom: string; vies: number; viesMax: number; elimine: boolean; boucle: number }
 
-export interface Actu { titre: string; contenu: string; auteur: string; date: string; etiquette: string; lien: string | null }
+export interface Actu { id: string; titre: string; contenu: string; auteur: string; date: string; etiquette: string; lien: string | null }
 
 export type Etape = 'repos' | 'verification' | 'telechargement' | 'java' | 'neoforge' | 'lancement' | 'en-jeu'
 export interface Progression {
@@ -127,12 +127,13 @@ export interface Commandes {
   /** Rend le profil à afficher : le faux joueur, ou le vrai compte quand on quitte le test. */
   essai(action: ActionEssai): Profil | null
   deconnexion(): void
-  statut(): Statut
+  /** « frais » : le staff ou le jeu vient de changer quelque chose, on relit aussi le site. */
+  statut(frais: boolean): Statut
   regie(): Regie
   signaux(): Signal[]
   staff(): boolean
-  /** « n » change à chaque modification du panneau staff, « t » quand un ticket bouge. */
-  direct(): { n: string; t: string }
+  /** « n » change à chaque modification du panneau staff, « t » quand un ticket bouge, « s » quand la partie ouvre, change de boucle ou de nombre de joueurs. */
+  direct(): { n: string; t: string; s: string }
   temps(uuid: string): TempsJeu
   personnage(): MonPersonnage | null
   dossier(): Dossier | null
@@ -187,7 +188,7 @@ export interface Commandes {
 export type NomCommande = keyof Commandes
 export const COMMANDES: NomCommande[] = ['demarrage', 'connexion', 'annulerConnexion', 'essai', 'deconnexion', 'statut', 'regie', 'signaux', 'staff', 'direct', 'temps', 'personnage', 'dossier', 'etatJeu', 'precharger', 'controler', 'diagnostic', 'captures', 'imageCapture', 'copierCapture', 'montrerCaptures', 'signaler', 'envoyerJournal', 'tickets', 'ticket', 'ouvrirTicket', 'relancerTicket', 'fermerTicket', 'raccourcis', 'explorer', 'apercu', 'choisirAutrement', 'exporterReglages', 'importerReglages', 'changerSkin', 'actus', 'jouer', 'annuler', 'reparer', 'viderCache', 'ouvrirDossier', 'enregistrerReglages', 'copierJournal', 'ouvrirLien', 'miseAJour', 'chercherMiseAJour', 'installerMiseAJour', 'reporterMiseAJour', 'amis', 'skin', 'ajouterAmi', 'agirAmi', 'messages', 'envoyerMessage', 'ouvrirPanel', 'fenetre']
 
-export interface Evenements { progression: Progression; journal: string[]; plantage: string; miseAJour: MiseAJour; avis: string; aller: Page }
+export interface Evenements { progression: Progression; journal: string[]; plantage: string; miseAJour: MiseAJour; avis: string; aller: Page; skin: { uuid: string; skin: Skin } }
 
 export type Pont = { [K in NomCommande]: (...a: Parameters<Commandes[K]>) => Promise<Resultat<ReturnType<Commandes[K]>>> } & {
   ecouter<K extends keyof Evenements>(nom: K, f: (v: Evenements[K]) => void): () => void

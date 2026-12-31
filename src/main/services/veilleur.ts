@@ -1,4 +1,4 @@
-import type { Amis, Page, Regie, Statut, Ticket } from '../../commun/types'
+import type { Actu, Amis, Page, Regie, Statut, Ticket } from '../../commun/types'
 
 interface Options {
   /** Vrai si le joueur ne regarde pas le launcher et accepte les notifications. */
@@ -13,6 +13,7 @@ export class Veilleur {
   private amisVus: { recues: Set<string>; nonLus: Map<string, number> } | null = null
   private reponses: Map<number, number> | null = null
   private ouvert: boolean | null = null
+  private nouvelles: Set<string> | null = null
   private annonce: string | null | undefined
   constructor(private o: Options) {}
 
@@ -36,6 +37,12 @@ export class Veilleur {
     const ouvert = s.etat === 'en-ligne', avant = this.ouvert
     this.ouvert = ouvert
     if (ouvert && avant === false && this.o.utile()) this.o.montrer('Le serveur est ouvert', 'Val-Cendre t\'attend.', 'accueil')
+  }
+  actus(l: Actu[]): void {
+    const avant = this.nouvelles
+    this.nouvelles = new Set([...avant ?? [], ...l.map(a => a.id)])
+    if (!avant || !this.o.utile()) return
+    for (const a of l.filter(x => !avant.has(x.id)).slice(0, 2)) this.o.montrer('Nouvelle actualité', a.titre || a.contenu.slice(0, 80), 'actus')
   }
   regie(r: Regie): void {
     const id = r.diffusion?.id ?? null, avant = this.annonce

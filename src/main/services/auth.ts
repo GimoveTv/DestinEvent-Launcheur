@@ -46,7 +46,7 @@ export const uuidTest = (pseudo: string): string => {
   return h.toString('hex')
 }
 
-interface ProfilMojang { id: string; name: string; skins?: { state: string; url: string }[] }
+interface ProfilMojang { id: string; name: string; skins?: { state: string; url: string; variant?: string }[] }
 type Requete = <T>(url: string, options?: RequestInit) => Promise<T>
 
 /** Jeton Microsoft → Xbox Live → XSTS → Minecraft → profil. */
@@ -162,10 +162,26 @@ export class Auth {
 
   private async ouvrirSession(jetonMs: string): Promise<Profil> {
     const { jeton, expire, profil } = await versMinecraft(jetonMs, lireXbox)
-    const p: Profil = { pseudo: profil.name, uuid: profil.id, skin: await lireSkin(profil), test: false }
+    const p: Profil = { pseudo: profil.name, uuid: profil.id, skin: await this.skinDe(profil), test: false }
     this.session = { compte: { pseudo: profil.name, uuid: profil.id, jeton, test: false }, expire, profil: p }
     this.noter(`Connecté : ${profil.name}`)
     return p
+  }
+
+  /** Le launcher y branche ses skins gardés sur le disque. */
+  chercherSkin: (uuid: string, url: string, fin: boolean) => Promise<string | null> = async (_, url) => {
+    const r = await fetch(url, { signal: AbortSignal.timeout(8000) })
+    return r.ok ? `data:image/png;base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}` : null
+  }
+  private async skinDe(p: ProfilMojang): Promise<string | null> {
+    const s = p.skins?.find(x => x.state === 'ACTIVE')
+    if (!s) return null
+    try {
+      const u = new URL(s.url)
+      if (u.hostname !== 'textures.minecraft.net') return null
+      u.protocol = 'https:'
+      return await this.chercherSkin(p.id, u.href, s.variant === 'SLIM')
+    } catch { return null } // La tête par défaut suffit.
   }
 
   connecterTest(pseudo: string): Profil {
@@ -204,16 +220,4 @@ export class Auth {
     this.msal = null
     rmSync(this.fichier, { force: true })
   }
-}
-
-async function lireSkin(p: ProfilMojang): Promise<string | null> {
-  const url = p.skins?.find(s => s.state === 'ACTIVE')?.url
-  if (!url) return null
-  try {
-    const u = new URL(url)
-    if (u.hostname !== 'textures.minecraft.net') return null
-    u.protocol = 'https:'
-    const r = await fetch(u, { signal: AbortSignal.timeout(8000) })
-    return r.ok ? `data:image/png;base64,${Buffer.from(await r.arrayBuffer()).toString('base64')}` : null
-  } catch { return null } // La tête par défaut suffit.
 }

@@ -22,8 +22,9 @@ describe('skins des joueurs', () => {
     expect(await s.lire(uuid(1))).toBeNull(); expect(await s.lire(uuid(1))).toBeNull(); expect(f).toHaveBeenCalledTimes(1)
     panne = false; t = 61_000
     expect((await s.lire(uuid(1)))?.image).toMatch(/^data:image\/png/); await s.lire(uuid(1).replaceAll('-', '')); expect(f).toHaveBeenCalledTimes(3)
-    t += 3601_000; await s.lire(uuid(1)); expect(f).toHaveBeenCalledTimes(5)
-    expect(await s.lire('../autre')).toBeNull(); expect(f).toHaveBeenCalledTimes(5)
+    // Après une heure, seul le profil est relu : même adresse, même image.
+    t += 3601_000; await s.lire(uuid(1)); await vi.waitFor(() => expect(f).toHaveBeenCalledTimes(4))
+    expect(await s.lire('../autre')).toBeNull(); expect(f).toHaveBeenCalledTimes(4)
   })
   it('ne pose jamais plus de quatre demandes à la fois', async () => {
     let n = 0, max = 0

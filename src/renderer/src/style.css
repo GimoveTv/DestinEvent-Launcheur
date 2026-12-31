@@ -81,7 +81,11 @@ main { grid-area: page; position: relative; min-height: 0; }
 @keyframes flotter { 50% { transform: translateY(-7px); } }
 .fiches { grid-area: fiches; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .fiche { padding: 14px 18px 16px; background: rgba(24, 13, 27, .9); border: 1px solid var(--bord); border-radius: 16px; }
-.fiche h2 { font: 400 14px var(--texte); color: var(--gris); }
+.fiche h2 { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 400 14px var(--texte); color: var(--gris); }
+.direct { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 12px; color: var(--cyan); }
+.direct::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.anime .direct::before { animation: direct 2s ease-in-out infinite; }
+@keyframes direct { 50% { opacity: .3; } }
 .fiche strong { display: flex; align-items: center; gap: 10px; font: 600 20px/1.4 var(--titre); }
 .fiche p { font-size: 14px; line-height: 1.4; color: var(--gris); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .fiche i { flex: none; width: 11px; height: 11px; border-radius: 50%; background: var(--gris); }

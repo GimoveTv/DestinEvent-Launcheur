@@ -75,15 +75,23 @@ export function App(): React.JSX.Element {
   const [essai, setEssai] = useState(false), [simules, setSimules] = useState<ReadonlySet<ActionEssai>>(new Set()), [tic, setTic] = useState(0)
 
   // Temps réel : ce signal change dès que le staff modifie quelque chose. Rien n'est demandé pendant une partie.
-  const [signal, setSignal] = useState(''), [signalT, setSignalT] = useState(''), demarre = !!depart, joue = progression.etape === 'en-jeu'
+  const [signal, setSignal] = useState(''), [signalT, setSignalT] = useState(''), [signalS, setSignalS] = useState(''), [reveil, setReveil] = useState(0), demarre = !!depart, joue = progression.etape === 'en-jeu'
   useEffect(() => {
     if (!demarre || joue) return
     let vivant = true, encours = false
-    const lire = (): void => { if (encours) return; encours = true; void appeler(window.destin.direct()).then(d => { if (!vivant) return; if (d.n) setSignal(d.n); if (d.t) setSignalT(d.t) }).catch(() => {}).finally(() => { encours = false }) }
+    const lire = (): void => { if (encours) return; encours = true; void appeler(window.destin.direct()).then(d => { if (!vivant) return; if (d.n) setSignal(d.n); if (d.t) setSignalT(d.t); if (d.s) setSignalS(d.s) }).catch(() => {}).finally(() => { encours = false }) }
     lire()
     const h = setInterval(lire, 3000)
     return () => { vivant = false; clearInterval(h) }
   }, [demarre, joue])
+
+  // On revient sur le launcher, ou Internet revient : tout est relu sans attendre.
+  useEffect(() => {
+    let dernier = Date.now()
+    const revenir = (): void => { if (document.hidden || Date.now() - dernier < 5000) return; dernier = Date.now(); setReveil(n => n + 1) }
+    document.addEventListener('visibilitychange', revenir); addEventListener('focus', revenir); addEventListener('online', revenir)
+    return () => { document.removeEventListener('visibilitychange', revenir); removeEventListener('focus', revenir); removeEventListener('online', revenir) }
+  }, [])
 
   // Maintenance totale. Au départ, on attend la réponse deux secondes au plus ; ensuite, une panne du site ne change rien.
   // Deux échecs de suite : le site est injoignable, et on le dit. Une seule réponse perdue ne se voit pas.
@@ -98,7 +106,7 @@ export function App(): React.JSX.Element {
     lire()
     const a = setTimeout(() => setRegie(r => r ?? RIEN), 2000), b = setInterval(lire, 30000)
     return () => { vivant = false; clearTimeout(a); clearTimeout(encore); clearInterval(b) }
-  }, [demarre, signal, tic])
+  }, [demarre, signal, tic, reveil])
   const fermeture = regie?.fermeture, diffusion = regie?.diffusion, decompte = regie?.decompte && regie.decompte.fin > Date.now() - 600000 ? regie.decompte : null
   const [diffusionFermee, setDiffusionFermee] = useState(() => memoire('annonce-fermee')), [panneFermee, setPanneFermee] = useState(false)
   useEffect(() => { if (!panne) setPanneFermee(false) }, [panne])
@@ -112,17 +120,40 @@ export function App(): React.JSX.Element {
     return () => { vivant = false }
   }, [enTravaux, compte, signal])
 
-  // Le serveur est interrogé toutes les trente secondes, les actualités toutes les cinq minutes, et les deux à chaque signal du staff.
+  // Le serveur est interrogé toutes les dix secondes (trente en jeu) et dès que la partie bouge ; les actualités dès que le staff publie, et toutes les minutes au cas où.
   const connecte = !!profil
   useEffect(() => {
     if (!connecte) return
     let vivant = true
-    const lireStatut = (): void => { void appeler(window.destin.statut()).then(s => { if (vivant) setStatut(s) }).catch(() => {}) }
+    const lireStatut = (frais: boolean): void => { void appeler(window.destin.statut(frais)).then(s => { if (vivant) setStatut(s) }).catch(() => {}) }
+    lireStatut(true)
+    const h = setInterval(() => lireStatut(false), joue ? 30000 : 10000)
+    return () => { vivant = false; clearInterval(h) }
+  }, [connecte, signal, signalS, reveil, joue])
+  useEffect(() => {
+    if (!connecte) return
+    let vivant = true
     const lireActus = (): void => { void appeler(window.destin.actus()).then(a => { if (vivant) setActus(a) }).catch(() => { if (vivant) setActus(a => Array.isArray(a) ? a : 'panne') }) }
-    lireStatut(); lireActus()
-    const a = setInterval(lireStatut, 30000), b = setInterval(lireActus, 300000)
-    return () => { vivant = false; clearInterval(a); clearInterval(b) }
-  }, [connecte, signal])
+    lireActus()
+    const h = joue ? 0 : setInterval(lireActus, 60000)
+    return () => { vivant = false; clearInterval(h) }
+  }, [connecte, signal, reveil, joue])
+  // Actualités pas encore lues : une pastille, et un mot quand l'une arrive sous les yeux du joueur.
+  const [lues, setLues] = useState<ReadonlySet<string> | null>(() => { const m = memoire('actus-lues'); return m ? new Set(m.split(',')) : null }), annoncees = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    if (!Array.isArray(actus)) return
+    const ids = actus.map(a => a.id), avant = annoncees.current
+    annoncees.current = new Set([...avant ?? [], ...ids])
+    const neuve = avant && page !== 'actus' ? actus.find(a => !avant.has(a.id)) : undefined
+    if (neuve) setAvis(`Nouvelle actualité : ${neuve.titre}`)
+    // À la première ouverture, rien n'est en retard.
+    if (page === 'actus' || !lues) {
+      if (lues && ids.every(i => lues.has(i))) return
+      setLues(new Set(ids))
+      try { localStorage.setItem('actus-lues', ids.join(',') || '-') } catch { /* sans mémoire, la pastille revient */ }
+    }
+  }, [actus, page, lues])
+  const inedites = Array.isArray(actus) && lues ? actus.filter(a => !lues.has(a.id)).length : 0
 
   // Amis et présence, toutes les quinze secondes.
   const tour = useRef(0)
@@ -136,8 +167,9 @@ export function App(): React.JSX.Element {
     if (!connecte) return
     void lireAmis()
     const h = setInterval(() => void lireAmis(), essai ? 2000 : 15000)
-    return () => { clearInterval(h); tour.current++; setAmis(null) }
-  }, [connecte, compte, essai, lireAmis])
+    return () => { clearInterval(h); tour.current++ }
+  }, [connecte, compte, essai, reveil, lireAmis])
+  useEffect(() => () => setAmis(null), [connecte, compte, essai])
   const demandes = amis && 'amis' in amis ? amis.recues.length : 0, nonLus = amis && 'amis' in amis ? amis.amis.reduce((n, a) => n + a.nonLus, 0) : 0, attente = demandes + nonLus
   const detail = [demandes && `${demandes} demande${demandes > 1 ? 's' : ''} d'ami`, nonLus && `${nonLus} message${nonLus > 1 ? 's' : ''}`].filter(Boolean).join(', ')
 
@@ -155,7 +187,7 @@ export function App(): React.JSX.Element {
     return () => { clearInterval(h); tourT.current++ }
   }, [connecte, compte, essai, signalT, lireTickets])
   const reponses = Array.isArray(tickets) ? tickets.reduce((n, t) => n + t.nonLus, 0) : 0
-  const pastilles: Partial<Record<Page, [n: number, detail: string]>> = { amis: [attente, detail], support: [reponses, `${reponses} réponse${reponses > 1 ? 's' : ''} du staff`] }
+  const pastilles: Partial<Record<Page, [n: number, detail: string]>> = { amis: [attente, detail], support: [reponses, `${reponses} réponse${reponses > 1 ? 's' : ''} du staff`], actus: [inedites, `${inedites} nouvelle${inedites > 1 ? 's' : ''}`] }
 
   // Vies et boucle : l'ambiance du launcher en dépend.
   const [perso, setPerso] = useState<MonPersonnage | null>(null), [credits, setCredits] = useState(false)

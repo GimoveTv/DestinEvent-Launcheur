@@ -5,7 +5,7 @@ import { readdir, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises
 import { basename, join } from 'node:path'
 import { pourLeStaff } from '../commun/masque'
 import { presetActif } from '../commun/presets'
-import type { Amis, Commandes, EtatJeu, Evenements, Integrite, Joint, MonPersonnage, NomCommande, Progression, Regie, Reglages, Statut, Ticket } from '../commun/types'
+import type { Actu, Amis, Commandes, EtatJeu, Evenements, Integrite, Joint, MonPersonnage, NomCommande, Progression, Regie, Reglages, Statut, Ticket } from '../commun/types'
 import { USAGES } from '../commun/usages'
 import { chargerConfig } from './config'
 import { fenetreMicrosoft } from './fenetreMicrosoft'
@@ -27,7 +27,7 @@ import { PresenceDiscord } from './services/presence'
 import { ErreurJoueur, ErreurPanne, urlSure } from './services/reseau'
 import { SessionPanel } from './services/sessionPanel'
 import { lireImage, Skins } from './services/skins'
-import { lireDirect, lireStatut, ping, recupererActus, recupererRegie } from './services/statut'
+import { lireDirect, lireStatut, memoireVide, ping, recupererActus, recupererRegie } from './services/statut'
 import { appliquerDistance, comparer, controler, recupererManifeste, synchroniser } from './services/synchro'
 import { Temps } from './services/temps'
 import { Telechargeur } from './services/telechargement'
@@ -66,7 +66,8 @@ function demarrer(): void {
 
   const sessionPanel = new SessionPanel(join(donnees, 'panel.bin'), config.urls.site, coffre)
   const copies = new Copies(join(donnees, 'copies'))
-  const skins = new Skins(config.mojang)
+  const skins = new Skins(config.mojang, fetch, Date.now, join(donnees, 'skins'), (uuid, skin) => emettre('skin', { uuid, skin }))
+  auth.chercherSkin = async (uuid, url, fin) => (await skins.texture(uuid, url, fin))?.image ?? null
   const temps = new Temps(join(donnees, 'temps.json'))
 
   let travail: AbortController | null = null, partie = false, connexions = 0
@@ -89,6 +90,8 @@ function demarrer(): void {
     const uuid = auth.profil?.uuid ?? ''
     const { valeur, date } = await copies.lire(`perso-${uuid}-amis`, () => communaute.amis())
     vus = Date.now()
+    // Les visages sont prêts avant qu'on ouvre la page : le disque d'abord, Mojang derrière.
+    for (const a of [...valeur.recues, ...valeur.amis, ...valeur.envoyees, ...valeur.recents, ...valeur.bloques]) void skins.lire(a.uuid)
     if (!date) { if (auth.profil?.uuid === uuid) veilleur.amis(valeur); return valeur }
     // Une vieille copie ne sait pas qui est là.
     const absents = <T extends { presence?: unknown }>(l: T[]): T[] => l.map(a => ({ ...a, presence: 'hors-ligne' }))
@@ -118,12 +121,16 @@ function demarrer(): void {
     }
     return envoi
   }
-  const lireLeStatut = async (): Promise<Statut> => { const s = await lireStatut(config); veilleur.statut(s); return s }
+  const dejaLu = memoireVide()
+  const lireLeStatut = async (frais = true): Promise<Statut> => { const s = await lireStatut(config, dejaLu, frais); veilleur.statut(s); return s }
+  const lireNouvelles = async (): Promise<Actu[]> => { const { valeur, date } = await copies.lire('actus', () => recupererActus(config)); if (!date) veilleur.actus(valeur); return valeur }
+  let signalLu = ''
+  const guetterNouvelles = async (): Promise<void> => { const { n } = await lireDirect(config); if (n && n === signalLu) return; await lireNouvelles(); signalLu = n }
   const lireRegie = async (): Promise<Regie> => { const r = await recupererRegie(config); veilleur.regie(r); return r }
   // Une fenêtre réduite ralentit ses minuteurs : le processus principal prend le relais.
   setInterval(() => {
     if (partie || demo || !auth.profil || !reglages.valeur.notifications || !absent() || Date.now() - vus < 25000) return
-    void lireAmis().catch(() => {}); void lireTickets().catch(() => {}); void lireLeStatut().catch(() => {}); void lireRegie().catch(() => {})
+    void lireAmis().catch(() => {}); void lireTickets().catch(() => {}); void lireLeStatut().catch(() => {}); void lireRegie().catch(() => {}); void guetterNouvelles().catch(() => {})
   }, 30000)
 
   // Profil Discord : le numéro de la boucle, jamais la salle ni la phase.
@@ -298,8 +305,8 @@ function demarrer(): void {
       else if (action === 'reponse') demo.repondreStaff()
       return demo.profil
     },
-    async deconnexion() { if (demo) { quitterDemo(); return } await communaute.quitter(); await auth.deconnecter(); veilleur.oublier(); boucle = 0; spectateur = false; montrerPresence(); await copies.oublier('perso-') },
-    statut: lireLeStatut,
+    async deconnexion() { if (demo) { quitterDemo(); return } await communaute.quitter(); await auth.deconnecter(); veilleur.oublier(); boucle = 0; spectateur = false; montrerPresence(); await copies.oublier('perso-'); await skins.oublier() },
+    statut: frais => lireLeStatut(frais === true),
     // En mode test, une vraie maintenance passe quand même devant.
     regie: async () => { if (!demo) return lireRegie(); const r = demo.regie(); return r.fermeture ? r : { ...r, fermeture: await recupererRegie(config).then(v => v.fermeture, () => null) } },
     signaux: () => demo ? demo.signaux() : communaute.signaux(),
@@ -396,7 +403,7 @@ function demarrer(): void {
       noter('Skin changé chez Mojang')
       return p
     },
-    actus: async () => (await copies.lire('actus', () => recupererActus(config))).valeur,
+    actus: lireNouvelles,
     jouer: () => demo ? jouerPourVoir(demo) : preparer(true, false),
     annuler: () => travail?.abort(),
     reparer: () => preparer(false, true),
