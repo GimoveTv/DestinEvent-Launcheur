@@ -450,7 +450,7 @@ function demarrer(): void {
 
 function ouvrirFenetre(): void {
   fenetre = new BrowserWindow({
-    width: 1180, height: 720, minWidth: 980, minHeight: 620, frame: false, show: false, backgroundColor: '#0a090b', title: 'DestinEvent',
+    width: 1180, height: 720, minWidth: 980, minHeight: 620, frame: false, show: false, backgroundColor: '#0c0710', title: 'DestinEvent',
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, devTools: dev }
   })
   const w = fenetre.webContents
