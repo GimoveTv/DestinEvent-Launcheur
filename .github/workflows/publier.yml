@@ -20,7 +20,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Comparer les versions
         id: version
@@ -29,13 +29,13 @@ jobs:
           $brut = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100"
           if ($LASTEXITCODE) { throw 'Lecture des versions impossible' }
           # Une version compte comme publiée si latest.yml y est : c'est le fichier que lisent les launchers et l'installateur.
-          $publiees = $brut | ConvertFrom-Json | Where-Object { $_.assets.name -contains 'latest.yml' } | ForEach-Object tag_name
+          $publiees = $brut | ConvertFrom-Json | Where-Object { -not $_.draft -and $_.assets.name -contains 'latest.yml' } | ForEach-Object tag_name
           $nouvelle = -not (@($publiees) | Where-Object { $_ -ieq "v$v" })
           "numero=$v" >> $env:GITHUB_OUTPUT
           "nouvelle=$("$nouvelle".ToLower())" >> $env:GITHUB_OUTPUT
           if (-not $nouvelle) { "::notice::La version $v est déjà publiée. Augmente version dans package.json pour en publier une autre." }
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.version.outputs.nouvelle == 'true'
         with:
           node-version: 24
@@ -55,15 +55,22 @@ jobs:
           $v = '${{ steps.version.outputs.numero }}'
           # Le paquet sert aux mises à jour. L'installateur, lui, est toujours le même fichier : il télécharge le dernier paquet.
           $exe = "dist/DestinEvent-Paquet-$v.exe"
-          gh release view "v$v" *> $null
-          if ($LASTEXITCODE) {
-            gh release create "v$v" installateur/DestinEvent-Installateur.exe $exe "$exe.blockmap" dist/latest.yml --title "DestinEvent $v" --generate-notes --target $env:GITHUB_SHA
-            exit $LASTEXITCODE
+          # La release reste un brouillon jusqu'au bout, et latest.yml part en dernier : les launchers ne voient jamais une version incomplète.
+          # Chaque commande peut être refaite sans risque, aussi sur une release créée à la main.
+          $etapes = @(
+            { gh release view "v$v" *> $null; if ($LASTEXITCODE) { gh release create "v$v" --draft --title "DestinEvent $v" --generate-notes --target $env:GITHUB_SHA } },
+            { gh release upload "v$v" installateur/DestinEvent-Installateur.exe $exe "$exe.blockmap" --clobber },
+            { gh release upload "v$v" dist/latest.yml --clobber },
+            { gh release edit "v$v" --draft=false }
+          )
+          foreach ($etape in $etapes) {
+            for ($essai = 1; ; $essai++) {
+              $dit = (& $etape 2>&1 | Out-String).Trim()
+              if (-not $LASTEXITCODE) { $dit; break }
+              $raison = $dit -replace '\s+', ' '
+              if ($essai -ge 4) { "::error::GitHub refuse la publication : $raison"; exit 1 }
+              "::warning::Essai $essai raté : $raison"
+              Start-Sleep -Seconds (10 * $essai)
+            }
           }
-          # La release a été créée à la main : on la complète, latest.yml en dernier.
-          gh release upload "v$v" installateur/DestinEvent-Installateur.exe $exe "$exe.blockmap" --clobber
-          if ($LASTEXITCODE) { exit 1 }
-          gh release upload "v$v" dist/latest.yml --clobber
-          if ($LASTEXITCODE) { exit 1 }
-          gh release edit "v$v" --draft=false
-          exit $LASTEXITCODE
+          exit 0
