@@ -10,6 +10,11 @@ export interface Statut { etat: EtatServeur; joueurs: number; max: number; messa
 /** Maintenance totale décidée par le staff : le launcher ne montre plus que ce message. */
 export interface Fermeture { titre: string; texte: string; discord: string | null }
 
+/** Temps passé en jeu sur ce PC, en secondes. « semaine » : les sept derniers jours, aujourd'hui en dernier. */
+export interface TempsJeu { total: number; parties: number; longue: number; derniere: number | null; semaine: number[] }
+/** Le personnage du joueur, vu par le serveur. viesMax vaut 0 pour le staff, qui ne joue pas ses vies. */
+export interface MonPersonnage { nom: string; vies: number; viesMax: number; elimine: boolean; boucle: number }
+
 export interface Actu { titre: string; contenu: string; auteur: string; date: string; etiquette: string; lien: string | null }
 
 export type Etape = 'repos' | 'verification' | 'telechargement' | 'java' | 'neoforge' | 'lancement' | 'en-jeu'
@@ -42,7 +47,7 @@ export interface Reglages {
 
 export interface Machine { ramTotaleGo: number; ramMinGo: number; ramMaxGo: number; ramConseilleeGo: number }
 export interface Demarrage {
-  version: string; nomServeur: string; minecraft: string; neoforge: string; profil: Profil | null; avertissement: string | null
+  version: string; site: string; nomServeur: string; minecraft: string; neoforge: string; profil: Profil | null; avertissement: string | null
   reglages: Reglages; machine: Machine; modeTest: string | null; journal: string[]
 }
 export type MiseAJour =
@@ -59,6 +64,9 @@ export interface MessageAmi { id: number; moi: boolean; texte: string; date: num
 export const GESTES = ['accepter', 'retirer', 'bloquer', 'debloquer'] as const
 export type Geste = (typeof GESTES)[number]
 
+/** Mode test : entrer, quitter, ou provoquer une situation. */
+export type ActionEssai = 'entrer' | 'quitter' | 'demande' | 'message' | 'maintenance' | 'erreur'
+
 export type Resultat<T> = { ok: true; valeur: T } | { ok: false; erreur: string }
 
 /** Ce que l'interface peut demander. Rien d'autre ne traverse la frontière. */
@@ -66,10 +74,16 @@ export interface Commandes {
   demarrage(): Demarrage
   connexion(test: boolean): Profil
   annulerConnexion(): void
+  /** Rend le profil à afficher : le faux joueur, ou le vrai compte quand on quitte le test. */
+  essai(action: ActionEssai): Profil | null
   deconnexion(): void
   statut(): Statut
   fermeture(): Fermeture | null
   staff(): boolean
+  /** Change à chaque modification faite dans le panneau staff. */
+  direct(): string
+  temps(uuid: string): TempsJeu
+  personnage(): MonPersonnage | null
   actus(): Actu[]
   jouer(): void
   annuler(): void
@@ -94,7 +108,7 @@ export interface Commandes {
   fenetre(action: 'reduire' | 'agrandir' | 'fermer'): void
 }
 export type NomCommande = keyof Commandes
-export const COMMANDES: NomCommande[] = ['demarrage', 'connexion', 'annulerConnexion', 'deconnexion', 'statut', 'fermeture', 'staff', 'actus', 'jouer', 'annuler', 'reparer', 'viderCache', 'ouvrirDossier', 'choisirJava', 'enregistrerReglages', 'copierJournal', 'ouvrirLien', 'miseAJour', 'chercherMiseAJour', 'installerMiseAJour', 'reporterMiseAJour', 'amis', 'skin', 'ajouterAmi', 'agirAmi', 'messages', 'envoyerMessage', 'ouvrirPanel', 'fenetre']
+export const COMMANDES: NomCommande[] = ['demarrage', 'connexion', 'annulerConnexion', 'essai', 'deconnexion', 'statut', 'fermeture', 'staff', 'direct', 'temps', 'personnage', 'actus', 'jouer', 'annuler', 'reparer', 'viderCache', 'ouvrirDossier', 'choisirJava', 'enregistrerReglages', 'copierJournal', 'ouvrirLien', 'miseAJour', 'chercherMiseAJour', 'installerMiseAJour', 'reporterMiseAJour', 'amis', 'skin', 'ajouterAmi', 'agirAmi', 'messages', 'envoyerMessage', 'ouvrirPanel', 'fenetre']
 
 export interface Evenements { progression: Progression; journal: string[]; plantage: string; miseAJour: MiseAJour }
 

@@ -11,13 +11,15 @@ import { Journal } from './journal'
 import { ReglagesFichier } from './reglages'
 import { Communaute } from './services/amis'
 import { Auth, expliquer } from './services/auth'
+import { Demo } from './services/demo'
 import { assurerJava } from './services/java'
 import { lancer, Minecraft, rapportPlantage } from './services/minecraft'
 import { MiseAJourLauncher } from './services/miseAJour'
 import { ErreurJoueur, urlSure } from './services/reseau'
 import { Skins } from './services/skins'
-import { lireStatut, recupererActus, recupererFermeture } from './services/statut'
+import { lireDirect, lireStatut, recupererActus, recupererFermeture } from './services/statut'
 import { recupererManifeste, synchroniser } from './services/synchro'
+import { Temps } from './services/temps'
 import { Telechargeur } from './services/telechargement'
 
 const dev = !app.isPackaged
@@ -48,8 +50,12 @@ function demarrer(): void {
   const communaute = new Communaute({ site: config.urls.site, mojang: config.mojang, compte: () => auth.compte(), essai: dev && !!process.env.DESTIN_MOJANG })
 
   const skins = new Skins(config.mojang)
+  const temps = new Temps(join(donnees, 'temps.json'))
 
   let travail: AbortController | null = null, partie = false, connexions = 0
+  /** Mode test : tant qu'il est là, il répond à la place du compte, du site et du jeu. */
+  let demo: Demo | null = null
+  const quitterDemo = (): void => { if (demo) { travail?.abort(); demo.fermer(); demo = null } }
   electronUpdater.autoUpdater.logger = null
   const maj = new MiseAJourLauncher(electronUpdater.autoUpdater, {
     fichier: join(donnees, 'mise-a-jour.json'), version: app.getVersion(),
@@ -83,7 +89,7 @@ function demarrer(): void {
       progres({ etape: 'lancement', libelle: 'Ouverture de Minecraft', detail: '', part: null, vitesse: 0 })
       const args = await mc.commande(installation, compte, r, jeu, r.rejoindre ? adresse : null, app.getVersion())
       ce.signal.throwIfAborted()
-      suivre(java, args, compte.jeton)
+      suivre(java, args, compte.jeton, compte.uuid)
     } catch (e) {
       if (ce.signal.aborted) { noter('Annulé'); return }
       noter(`ERREUR ${e instanceof Error ? e.stack ?? e.message : e}`)
@@ -91,10 +97,20 @@ function demarrer(): void {
     } finally { travail = null; if (!partie) { repos(); maj.libre() } }
   }
 
-  function suivre(java: string, args: string[], jeton: string): void {
+  async function jouerPourVoir(d: Demo): Promise<void> {
+    if (travail || partie) throw new ErreurJoueur('Une installation est déjà en cours.')
+    const ce = travail = new AbortController()
+    try { await d.jouer(ce.signal, progres) }
+    catch (e) { if (!ce.signal.aborted) throw e }
+    finally { travail = null; repos(); maj.libre() }
+  }
+
+  function suivre(java: string, args: string[], jeton: string, uuid: string): void {
     const debut = Date.now(), p = lancer(java, args, jeu, t => noter(jeton.length > 8 ? t.replaceAll(jeton, '<jeton masqué>') : t))
     partie = true
     maj.jeuOuvert()
+    temps.debut(uuid)
+    const compteur = setInterval(() => temps.battre(), 60000)
     let visible = false, clos = false
     const montrer = (): void => {
       if (visible || clos) return
@@ -106,7 +122,7 @@ function demarrer(): void {
     const minuteur = setTimeout(montrer, 12000)
     const finir = async (code: number | null, erreur?: Error): Promise<void> => {
       if (clos) return
-      clos = true; clearTimeout(minuteur); partie = false
+      clos = true; clearTimeout(minuteur); clearInterval(compteur); temps.fin(); partie = false
       noter(`Le jeu s'est fermé (code ${code ?? '?'})`)
       repos()
       const rapport = await rapportPlantage(jeu, debut).catch(() => null)
@@ -122,9 +138,10 @@ function demarrer(): void {
   const commandes: { [K in NomCommande]: (...a: Parameters<Commandes[K]>) => ReturnType<Commandes[K]> | Promise<ReturnType<Commandes[K]>> } = {
     async demarrage() {
       await ouverture
+      quitterDemo()
       let avertissement: string | null = null
       if (!auth.profil) try { await auth.reprendre() } catch (e) { avertissement = expliquer(e) }
-      return { version: app.getVersion(), nomServeur: config.serveur.nom, ...config.versionsParDefaut, profil: auth.profil, avertissement, reglages: reglages.valeur, machine: reglages.machine, modeTest: pseudoTest, journal: journal.lignes }
+      return { version: app.getVersion(), site: config.urls.site, nomServeur: config.serveur.nom, ...config.versionsParDefaut, profil: auth.profil, avertissement, reglages: reglages.valeur, machine: reglages.machine, modeTest: pseudoTest, journal: journal.lignes }
     },
     async connexion(test) {
       connexions++
@@ -135,12 +152,30 @@ function demarrer(): void {
       } finally { connexions--; maj.libre() }
     },
     annulerConnexion: () => auth.annuler(),
-    async deconnexion() { await communaute.quitter(); await auth.deconnecter() },
+    essai(action) {
+      if (action === 'quitter') { quitterDemo(); return auth.profil }
+      if (action === 'entrer') {
+        if (!reglages.valeur.accesStaff) throw new ErreurJoueur("Active d'abord l'accès au panel staff dans les paramètres.")
+        if (travail || partie || connexions) throw new ErreurJoueur('Attends la fin du jeu ou du téléchargement.')
+        demo ??= new Demo(auth.profil, u => skins.lire(u))
+        return demo.profil
+      }
+      if (!demo) throw new ErreurJoueur('Le mode test est fermé.')
+      if (action === 'demande') demo.demande()
+      else if (action === 'message') demo.message()
+      else if (action === 'maintenance') demo.travaux = !demo.travaux
+      else if (action === 'erreur') { noter('Mode test : faux plantage, le jeu va bien'); emettre('plantage', "Minecraft s'est arrêté à cause d'une erreur. Copie les logs et envoie-les au staff.") }
+      return demo.profil
+    },
+    async deconnexion() { if (demo) { quitterDemo(); return } await communaute.quitter(); await auth.deconnecter() },
     statut: () => lireStatut(config),
-    fermeture: () => recupererFermeture(config),
-    staff: () => communaute.staff(),
+    fermeture: () => demo?.fermeture() ?? recupererFermeture(config),
+    staff: () => demo ? true : communaute.staff(),
+    direct: () => lireDirect(config),
+    temps: uuid => demo ? demo.temps : temps.lire(String(uuid)),
+    personnage: () => demo ? demo.personnage : communaute.personnage(),
     actus: () => recupererActus(config),
-    jouer: () => preparer(true, false),
+    jouer: () => demo ? jouerPourVoir(demo) : preparer(true, false),
     annuler: () => travail?.abort(),
     reparer: () => preparer(false, true),
     async viderCache() {
@@ -179,12 +214,12 @@ function demarrer(): void {
       if (maj.etat.etat === 'prete') maj.installer()
     },
     reporterMiseAJour: () => maj.reporter(),
-    amis: () => communaute.amis(),
-    skin: uuid => skins.lire(String(uuid)),
-    ajouterAmi: pseudo => communaute.ajouter(String(pseudo).trim()),
-    agirAmi: (uuid, geste) => communaute.agir(String(uuid), geste),
-    messages: uuid => communaute.messages(String(uuid)),
-    envoyerMessage: (uuid, texte) => communaute.ecrire(String(uuid), String(texte)),
+    amis: () => demo ? demo.amis() : communaute.amis(),
+    skin: uuid => demo ? demo.skin(String(uuid)) : skins.lire(String(uuid)),
+    ajouterAmi: pseudo => demo ? demo.ajouter(String(pseudo).trim()) : communaute.ajouter(String(pseudo).trim()),
+    agirAmi: (uuid, geste) => demo ? demo.agir(String(uuid), geste) : communaute.agir(String(uuid), geste),
+    messages: uuid => demo ? demo.messages(String(uuid)) : communaute.messages(String(uuid)),
+    envoyerMessage: (uuid, texte) => demo ? demo.ecrire(String(uuid), String(texte)) : communaute.ecrire(String(uuid), String(texte)),
     ouvrirPanel() {
       if (!reglages.valeur.accesStaff) throw new ErreurJoueur("Active d'abord l'accès au panel staff dans les paramètres.")
       fenetrePanel(config.urls.site)
@@ -195,7 +230,7 @@ function demarrer(): void {
     // Seule notre page, dans son cadre principal, peut donner des ordres.
     if (e.sender !== fenetre?.webContents || e.senderFrame !== fenetre.webContents.mainFrame) return { ok: false, erreur: 'Refusé' }
     try { return { ok: true, valeur: await (f as (...x: unknown[]) => unknown)(...a) } }
-    catch (x) { const erreur = expliquer(x); if (!['amis', 'messages', 'fermeture', 'staff'].includes(nom)) noter(`${nom} : ${erreur}`); return { ok: false, erreur } }
+    catch (x) { const erreur = expliquer(x); if (!['amis', 'messages', 'fermeture', 'staff', 'direct', 'personnage'].includes(nom)) noter(`${nom} : ${erreur}`); return { ok: false, erreur } }
   })
 
   ouvrirFenetre()

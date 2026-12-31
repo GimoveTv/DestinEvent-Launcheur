@@ -4,14 +4,14 @@ import { appeler, message } from '../pont'
 import { sons } from '../sons'
 import { Tete } from './Tete'
 
-interface Props { profil: Profil; staff: boolean; nomServeur: string; statut: Statut | null; progression: Progression; reglages: Reglages; anime: boolean; surErreur(t: string): void; versJoueur(): void }
+interface Props { profil: Profil; essai: boolean; staff: boolean; nomServeur: string; statut: Statut | null; progression: Progression; reglages: Reglages; anime: boolean; surErreur(t: string): void; versJoueur(): void }
 
 /** Barre du bas, présente sur toutes les pages : qui joue, où en est l'installation, et le bouton Jouer. */
-export function Lanceur({ profil, staff, nomServeur, statut, progression: p, reglages, anime, surErreur, versJoueur }: Props): React.JSX.Element {
+export function Lanceur({ profil, essai, staff, nomServeur, statut, progression: p, reglages, anime, surErreur, versJoueur }: Props): React.JSX.Element {
   const enJeu = p.etape === 'en-jeu', installe = p.etape !== 'repos' && !enJeu, maintenance = statut?.etat === 'maintenance' && !staff
   const pct = p.part === null ? null : Math.floor(p.part * 100)
   const jouer = async (): Promise<void> => { sons.claquer(); try { await appeler(window.destin.jouer()) } catch (e) { surErreur(message(e)) } }
-  const note = enJeu ? 'La partie est ouverte.' : maintenance ? 'Le jeu rouvrira à la fin de la maintenance.' : reglages.rejoindre ? `Tu rejoindras directement ${nomServeur}.` : 'Tu arriveras au menu du jeu.'
+  const note = essai ? enJeu ? 'Fausse partie : elle se ferme toute seule.' : 'Mode test : « Jouer » montre un faux lancement.' : enJeu ? 'La partie est ouverte.' : maintenance ? 'Le jeu rouvrira à la fin de la maintenance.' : reglages.rejoindre ? `Tu rejoindras directement ${nomServeur}.` : 'Tu arriveras au menu du jeu.'
   return (
     <section className="lanceur" aria-label="Lancement du jeu">
       <button className="identite" onClick={versJoueur} title="Espace joueur"><Tete profil={profil} anime={anime} /><span><strong>{profil.pseudo}</strong><small>{profil.test ? 'Compte de test' : 'Compte Minecraft'}</small></span></button>

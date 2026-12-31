@@ -1,4 +1,4 @@
-import { GESTES, type Amis, type Geste, type MessageAmi } from '../../commun/types'
+import { GESTES, type Amis, type Geste, type MessageAmi, type MonPersonnage } from '../../commun/types'
 import type { Compte } from './minecraft'
 import { ErreurJoueur, estPanneReseau, urlSure } from './reseau'
 
@@ -28,6 +28,7 @@ export class Communaute {
   }
   /** Le site reconnaît un compte du staff. */
   async staff(): Promise<boolean> { return (await this.appeler<{ staff: boolean }>('GET', '/moi')).staff === true }
+  async personnage(): Promise<MonPersonnage | null> { return (await this.appeler<{ personnage?: MonPersonnage | null }>('GET', '/moi')).personnage ?? null }
   amis(): Promise<Amis> { return this.appeler('GET', '/amis') }
   async ajouter(pseudo: string): Promise<'ami' | 'demande'> {
     if (!/^\w{3,16}$/.test(pseudo)) throw new ErreurJoueur('Un pseudo Minecraft fait 3 à 16 lettres, chiffres ou tirets bas.')

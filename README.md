@@ -42,7 +42,7 @@ npm install
 npm run dev
 ```
 
-Pour essayer sans compte Microsoft, copie `.env.example` en `.env` et remplis `DESTIN_TEST=UnPseudo`. Un bouton « Mode test » apparaît. Il ne fonctionne que sur un serveur en `online-mode=false`, et il n'existe pas dans le launcher installé.
+Pour essayer sans compte Microsoft, copie `.env.example` en `.env` et remplis `DESTIN_TEST=UnPseudo`. Un bouton « Mode test : entrer comme … » apparaît, à ne pas confondre avec le mode test des paramètres : celui-ci lance vraiment le jeu. Il ne fonctionne que sur un serveur en `online-mode=false`, et il n'existe pas dans le launcher installé.
 
 ```powershell
 npm test
@@ -101,14 +101,15 @@ Le dépôt doit rester public : c'est là que les launchers lisent les versions.
 
 - **Amis** : le joueur prouve son compte auprès de Mojang, comme pour entrer sur un serveur. Le site ne reçoit jamais son jeton Minecraft. Les messages sont effacés du site après 90 jours. Les skins des joueurs viennent directement de Mojang et restent une heure en mémoire.
 - **Accès Panel Staff** : coupé au départ (*Paramètres*, onglet *Affichage*). Il ouvre le panneau du site dans une fenêtre à part, qui ne peut aller nulle part ailleurs. Le mot de passe est vérifié par le site, jamais par le launcher.
+- **Mode test** : au même endroit, une fois l'accès activé. Un faux joueur et de faux amis (`services/demo.ts`) répondent à la place du compte, du site et du jeu, en mémoire seulement. Le statut du serveur et les actualités restent les vrais.
 - **Ordre de mise en ligne** : le site d'abord, le launcher ensuite. Depuis la version 0.0.6, il lit `/api`.
 
 ## Organisation
 
-- `src/main/services/` : `auth` (Microsoft → Xbox → Minecraft), `synchro` (mods), `telechargement` (SHA-1, reprises), `java`, `minecraft` (NeoForge et lancement), `statut` (serveur et actus), `miseAJour` (le launcher lui-même), `amis` (amis et messages), `skins` (têtes et personnages). `fenetrePanel.ts` ouvre le panneau staff.
+- `src/main/services/` : `auth` (Microsoft → Xbox → Minecraft), `synchro` (mods), `telechargement` (SHA-1, reprises), `java`, `minecraft` (NeoForge et lancement), `statut` (serveur et actus), `miseAJour` (le launcher lui-même), `amis` (amis et messages), `skins` (têtes et personnages), `temps` (temps de jeu, gardé dans `temps.json` sur le PC du joueur). `fenetrePanel.ts` ouvre le panneau staff.
 - `src/preload/` : la seule passerelle avec l'interface (`contextIsolation`, `sandbox`).
 - `src/renderer/` : l'interface. `ecrans/` contient une page par fichier, `composants/` ce qu'elles partagent.
-- `src/commun/legal.json` : conditions d'utilisation, confidentialité et mention de non-affiliation. Le même fichier sert à *Paramètres → À propos* et à la page `/legal/` du site. Après une modification, lance `npm run manifeste` : il recopie dans `launcher/web/commun/` ce que le site partage avec le launcher (textes, logo, polices, décor) et l'installateur dans `launcher/web/telecharger/`.
+- `src/commun/legal.json` : conditions d'utilisation, confidentialité et mention de non-affiliation. Les textes sont affichés par la page `/legal/` du site, que *Paramètres → À propos* ouvre ; le launcher n'affiche lui-même que la non-affiliation. Après une modification, lance `npm run manifeste` : il recopie dans `launcher/web/commun/` ce que le site partage avec le launcher (textes, logo, polices, décor) et l'installateur dans `launcher/web/telecharger/`.
 - `installateur/` : le code de l'installateur unique. Essai complet, sans rien installer : `node tests/installateur/essai.mjs`. Sa police, Chakra Petch, est sous licence SIL OFL.
 - Logo : remplace `build/logo-source.png` (PNG transparent), puis lance `npm run logo`. L'icône de l'application est refaite avec.
 - Musique de fond : `src/renderer/assets/musique.mp3`. « Cornfield Chase » de Rafael Krux, publié sur FreePD et signalé en CC0 (domaine public). Pour en changer, remplace le fichier par un morceau que tu as le droit de diffuser.

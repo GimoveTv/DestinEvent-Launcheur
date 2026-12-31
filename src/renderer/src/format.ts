@@ -1,6 +1,8 @@
 import type { MiseAJour } from '../../commun/types'
 
 export const jour = (iso: string): string => iso ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+/** « 3 h 05 », « 12 min ». */
+export const duree = (s: number): string => { const m = Math.ceil(s / 60), h = Math.floor(m / 60); return h ? `${h} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}` : `${m} min` }
 export const vitesse = (o: number): string => o > 1e6 ? `${(o / 1e6).toFixed(1).replace('.', ',')} Mo/s` : `${Math.round(o / 1e3)} Ko/s`
 
 /** État de la mise à jour du launcher, en une phrase. */

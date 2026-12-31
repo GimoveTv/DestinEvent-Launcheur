@@ -1,5 +1,5 @@
 {
-  "date": "30 décembre 2026",
+  "date": "31 décembre 2026",
   "affiliation": [
     "DestinEvent n'est pas un produit officiel Minecraft. Il n'est ni approuvé par Mojang ou Microsoft, ni associé à eux.",
     "Minecraft est une marque de Mojang Synergies AB, qui appartient à Microsoft. Le jeu n'est pas fourni par DestinEvent : il faut posséder Minecraft Java Edition.",
@@ -18,7 +18,7 @@
   ],
   "confidentialite": [
     { "titre": "Qui s'en occupe", "texte": ["GimoveTv, organisateur de l'événement, est responsable de ces données. Le site et sa base sont hébergés par alwaysdata. Il n'y a ni publicité, ni mesure d'audience, ni revente de données."] },
-    { "titre": "Sur votre ordinateur", "texte": ["Le launcher garde vos réglages, ses logs et les fichiers du jeu dans le dossier DestinEvent de vos données d'application Windows.", "Votre mot de passe Microsoft n'est jamais vu par le launcher : vous le tapez sur la page de Microsoft. La session est chiffrée par Windows et reste sur votre ordinateur. Se déconnecter l'efface."] },
+    { "titre": "Sur votre ordinateur", "texte": ["Le launcher garde vos réglages, votre temps de jeu, ses logs et les fichiers du jeu dans le dossier DestinEvent de vos données d'application Windows.", "Votre mot de passe Microsoft n'est jamais vu par le launcher : vous le tapez sur la page de Microsoft. La session est chiffrée par Windows et reste sur votre ordinateur. Se déconnecter l'efface."] },
     { "titre": "Amis et messages", "texte": ["Le site enregistre votre pseudo et votre identifiant Minecraft, l'heure de votre dernière connexion, vos amis, vos blocages et vos messages. Votre jeton Minecraft ne lui est jamais envoyé.", "Les messages ne sont pas chiffrés de bout en bout : n'y mettez rien de sensible. Ils sont effacés après 90 jours."] },
     { "titre": "Candidature", "texte": ["Le formulaire enregistre votre pseudo Minecraft, votre âge, votre nom et votre identifiant Discord, votre chaîne si vous la donnez, vos disponibilités et votre motivation. Seul le staff les lit, pour choisir les participants et vous répondre sur Discord.", "Vous pouvez retirer votre dossier vous-même avec votre code de suivi : il est alors effacé."] },
     { "titre": "En jeu", "texte": ["Le serveur garde votre identité de personnage, votre inventaire, vos vies et les étapes de votre parcours. Le staff les voit dans son panneau, avec les sanctions éventuelles. Comme tout serveur Minecraft, il reçoit votre adresse IP et peut la noter dans ses journaux.", "Si vous acceptez la capture de voix, de courtes phrases restent en mémoire pendant la séance pour être rejouées à d'autres joueurs. Elles ne sont jamais écrites sur disque et disparaissent à la fin."] },

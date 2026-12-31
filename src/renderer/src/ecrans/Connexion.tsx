@@ -3,9 +3,9 @@ import logo from '../../assets/logo.png'
 import type { Demarrage, Profil } from '../../../commun/types'
 import { appeler, message } from '../pont'
 
-interface Props { depart: Demarrage; erreurInitiale: string | null; surConnexion(p: Profil): void; reessayer(): void }
+interface Props { depart: Demarrage; erreurInitiale: string | null; essayer: (() => void) | null; surConnexion(p: Profil): void; reessayer(): void }
 
-export function Connexion({ depart, erreurInitiale, surConnexion, reessayer }: Props): React.JSX.Element {
+export function Connexion({ depart, erreurInitiale, essayer, surConnexion, reessayer }: Props): React.JSX.Element {
   const [attente, setAttente] = useState(false)
   const [erreur, setErreur] = useState(erreurInitiale)
   const connecter = async (test: boolean): Promise<void> => {
@@ -23,6 +23,7 @@ export function Connexion({ depart, erreurInitiale, surConnexion, reessayer }: P
             Se connecter avec Microsoft
           </button>}
       {erreur && !attente && <div className="erreur" role="alert"><p>{erreur}</p>{erreurInitiale === erreur && <button className="lien" onClick={reessayer}>Réessayer</button>}</div>}
+      {essayer && !attente && <button className="lien" onClick={essayer}>Essayer avec un compte de test</button>}
       {depart.modeTest && !attente && <button className="lien" onClick={() => void connecter(true)}>Mode test : entrer comme {depart.modeTest}</button>}
     </main>
   )
