@@ -10,6 +10,6 @@ const pageStricte = {
 export default defineConfig({
   main: { build: { rollupOptions: { input: 'src/main/index.ts' } } },
   // Un preload isolé (sandbox) doit être en CommonJS.
-  preload: { build: { rollupOptions: { input: 'src/preload/index.ts', output: { format: 'cjs', entryFileNames: 'index.cjs' } } } },
+  preload: { build: { rollupOptions: { input: ['src/preload/index.ts', 'src/preload/panel.ts'], output: { format: 'cjs', entryFileNames: '[name].cjs' } } } },
   renderer: { root: 'src/renderer', plugins: [react(), pageStricte], build: { rollupOptions: { input: 'src/renderer/index.html' } } }
 })

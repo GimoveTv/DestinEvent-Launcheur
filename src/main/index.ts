@@ -13,7 +13,7 @@ import { cacherPanel, fenetrePanel, fermerPanel } from './fenetrePanel'
 import { Journal } from './journal'
 import { ReglagesFichier } from './reglages'
 import { Communaute, type Envoi } from './services/amis'
-import { Auth, expliquer } from './services/auth'
+import { Auth, expliquer, type Coffre } from './services/auth'
 import { cheminCapture, listerCaptures } from './services/captures'
 import { Copies } from './services/copies'
 import { Demo } from './services/demo'
@@ -25,6 +25,7 @@ import { MiseAJourLauncher } from './services/miseAJour'
 import { nettoyer, retirerAnciens } from './services/nettoyage'
 import { PresenceDiscord } from './services/presence'
 import { ErreurJoueur, ErreurPanne, urlSure } from './services/reseau'
+import { SessionPanel } from './services/sessionPanel'
 import { lireImage, Skins } from './services/skins'
 import { lireDirect, lireStatut, ping, recupererActus, recupererRegie } from './services/statut'
 import { appliquerDistance, comparer, controler, recupererManifeste, synchroniser } from './services/synchro'
@@ -56,13 +57,14 @@ function demarrer(): void {
   const reglages = new ReglagesFichier(join(donnees, 'reglages.json'))
   noter(`DestinEvent ${app.getVersion()} · Windows ${process.getSystemVersion()} · ${reglages.machine.ramTotaleGo} Go de RAM`)
 
-  const auth = new Auth(config.microsoftClientId, join(donnees, 'session.bin'),
-    { disponible: () => safeStorage.isEncryptionAvailable(), chiffrer: t => safeStorage.encryptString(t), dechiffrer: b => safeStorage.decryptString(b) },
+  const coffre: Coffre = { disponible: () => safeStorage.isEncryptionAvailable(), chiffrer: t => safeStorage.encryptString(t), dechiffrer: b => safeStorage.decryptString(b) }
+  const auth = new Auth(config.microsoftClientId, join(donnees, 'session.bin'), coffre,
     url => shell.openExternal(url), noter,
     config.microsoftRedirection, (url, retour, signal) => fenetreMicrosoft(fenetre, url, retour, signal, reglages.valeur.streamer))
 
   const communaute = new Communaute({ site: config.urls.site, mojang: config.mojang, compte: () => auth.compte(), essai: dev && !!process.env.DESTIN_MOJANG })
 
+  const sessionPanel = new SessionPanel(join(donnees, 'panel.bin'), config.urls.site, coffre)
   const copies = new Copies(join(donnees, 'copies'))
   const skins = new Skins(config.mojang)
   const temps = new Temps(join(donnees, 'temps.json'))
@@ -434,7 +436,7 @@ function demarrer(): void {
     envoyerMessage: (uuid, texte) => demo ? demo.ecrire(String(uuid), String(texte)) : communaute.ecrire(String(uuid), String(texte)),
     ouvrirPanel() {
       if (!reglages.valeur.accesStaff) throw new ErreurJoueur("Active d'abord l'accès au panel staff dans les paramètres.")
-      fenetrePanel(config.urls.site, reglages.valeur.streamer)
+      fenetrePanel(config.urls.site, reglages.valeur.streamer, sessionPanel)
     },
     fenetre: action => { if (action === 'fermer') fenetre?.close(); else if (action === 'reduire') fenetre?.minimize(); else if (fenetre?.isMaximized()) fenetre.unmaximize(); else fenetre?.maximize() }
   }

@@ -183,6 +183,7 @@ export class Demo {
   }
   relancerTicket(id: number, texte: string, joint: Joint): void {
     const t = this.trouver(id)
+    if (t.statut === 'ferme') throw new ErreurJoueur('Ce ticket est fermé. Ouvre un nouveau ticket pour écrire au staff.')
     if (!texte.trim() && !joint.logs && !joint.piece) throw new ErreurJoueur('Le message est vide.')
     this.ecrireTicket(t, false, texte.trim() || 'Pièce jointe.', joint)
     if (t.statut !== 'ouvert') t.statut = 'attente'

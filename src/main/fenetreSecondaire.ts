@@ -9,9 +9,9 @@ export interface Secondaire { fenetre: BrowserWindow; page: WebContents; titrer(
 
 /**
  * Une fenêtre à la barre du launcher, sans menu ni bandeau Windows. La page distante vit dans sa propre vue, sous la barre :
- * elle ne peut ni la dessiner ni la recouvrir, et n'a aucun accès au launcher.
+ * elle ne peut ni la dessiner ni la recouvrir, et n'a aucun accès au launcher, sauf ce qu'un preload lui donne.
  */
-export function fenetreSecondaire(o: { titre: string; largeur: number; hauteur: number; min?: [number, number]; parent?: BrowserWindow | null; session: Session; fond: string }): Secondaire {
+export function fenetreSecondaire(o: { titre: string; largeur: number; hauteur: number; min?: [number, number]; parent?: BrowserWindow | null; session: Session; fond: string; preload?: string }): Secondaire {
   const sur = { contextIsolation: true, sandbox: true, nodeIntegration: false, devTools: false }
   const fenetre = new BrowserWindow({
     width: o.largeur, height: o.hauteur + BARRE, minWidth: o.min?.[0] ?? 420, minHeight: (o.min?.[1] ?? 480) + BARRE, title: o.titre, backgroundColor: '#140a17',
@@ -19,7 +19,7 @@ export function fenetreSecondaire(o: { titre: string; largeur: number; hauteur: 
   })
   if (!app.isPackaged && process.env.DESTIN_INVISIBLE) fenetre.setPosition(-6000, 0) // essais automatiques
   fenetre.removeMenu()
-  const vue = new WebContentsView({ webPreferences: { ...sur, session: o.session } }), page = vue.webContents
+  const vue = new WebContentsView({ webPreferences: { ...sur, session: o.session, ...(o.preload ? { preload: o.preload } : {}) } }), page = vue.webContents
   vue.setBackgroundColor(o.fond)
   fenetre.contentView.addChildView(vue)
   const poser = (): void => { const [l = 0, h = 0] = fenetre.getContentSize(); vue.setBounds({ x: 0, y: BARRE, width: l, height: Math.max(0, h - BARRE) }) }

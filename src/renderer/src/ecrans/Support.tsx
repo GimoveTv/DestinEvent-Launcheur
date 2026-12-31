@@ -50,7 +50,7 @@ function Nouveau({ streamer, ouvert }: { streamer: boolean; ouvert(id: number): 
   </form>
 }
 
-function Fil({ ticket, tour, streamer, relire }: { ticket: Ticket; tour: string; streamer: boolean; relire(): Promise<void> }): React.JSX.Element {
+function Fil({ ticket, tour, streamer, relire, nouveau }: { ticket: Ticket; tour: string; streamer: boolean; relire(): Promise<void>; nouveau(): void }): React.JSX.Element {
   const [fil, setFil] = useState<FilTicket | null>(null), [erreur, setErreur] = useState(''), [texte, setTexte] = useState(''), [envoi, setEnvoi] = useState(false), [sur, setSur] = useState(false)
   const [joint, setJoint] = useState<Joint>({ logs: false, piece: null }), [montre, setMontre] = useState(false), cache = streamer && !montre
   const bas = useRef<HTMLDivElement>(null), id = ticket.id
@@ -74,12 +74,12 @@ function Fil({ ticket, tour, streamer, relire }: { ticket: Ticket; tour: string;
       <div ref={bas} />
     </div>
     {erreur && <p className="sp-erreur" role="alert">{erreur}</p>}
-    {ferme && <p className="sp-note">Ce ticket est fermé. Écrire un message le rouvre.</p>}
+    {ferme ? <div className="sp-note"><p>Ce ticket est fermé. Pour écrire au staff, ouvre un nouveau ticket.</p><button type="button" onClick={nouveau}>Nouveau ticket</button></div> : <>
     <form className="sp-reponse" onSubmit={e => { e.preventDefault(); void envoyer() }}>
       <textarea aria-label="Message au staff" placeholder="Répondre au staff" rows={2} maxLength={2000} value={texte} onChange={e => setTexte(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void envoyer() } }} />
       <button className="plein" disabled={envoi || !texte.trim() && !joint.logs && !joint.piece}>{envoi ? 'Envoi…' : 'Envoyer'}</button>
     </form>
-    <Joindre joint={joint} changer={setJoint} streamer={streamer} enLigne />
+    <Joindre joint={joint} changer={setJoint} streamer={streamer} enLigne /></>}
   </div>
 }
 
@@ -108,7 +108,7 @@ export function Support({ tickets, streamer, tour, choisi, choisir, relire }: Pr
             {!vus.length && <p className="vide">{onglet === 'cours' ? 'Aucun ticket en cours.' : 'Aucun ticket fermé.'}</p>}
           </div>
         </div>
-        {actuel ? <Fil key={actuel.id} ticket={actuel} tour={tour} streamer={streamer} relire={relire} /> : choisi === null ? <Nouveau streamer={streamer} ouvert={id => void relire().then(() => { setOnglet('cours'); choisir(id) })} /> : <div className="sp-fil"><p className="vide">Ce ticket n'existe plus.</p></div>}
+        {actuel ? <Fil key={actuel.id} ticket={actuel} tour={tour} streamer={streamer} relire={relire} nouveau={() => choisir(null)} /> : choisi === null ? <Nouveau streamer={streamer} ouvert={id => void relire().then(() => { setOnglet('cours'); choisir(id) })} /> : <div className="sp-fil"><p className="vide">Ce ticket n'existe plus.</p></div>}
       </div>
     </main>
   )

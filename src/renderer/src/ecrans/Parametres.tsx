@@ -69,7 +69,7 @@ export function Parametres({ reglages: r, machine: m, maj, version, site, occupe
             </fieldset>
             <Bascule nom="Mode streamer" aide="Cache tes messages, les adresses IP, les chemins de ton PC et le panel staff." active={r.streamer} changer={v => changer({ streamer: v })} />
             <Bascule nom="Accès Panel Staff" aide="Réservé à l'équipe de l'événement." active={r.accesStaff} changer={v => changer({ accesStaff: v })} />
-            {r.accesStaff && <><p className="aide">Le panel s'ouvre dans sa propre fenêtre et demande ton pseudo et ton mot de passe staff.</p>
+            {r.accesStaff && <><p className="aide">Le panel s'ouvre dans sa propre fenêtre et te garde connecté : ton mot de passe staff n'est demandé que la première fois. Sur un PC partagé, clique sur « Se déconnecter » dans le panel.</p>
               <div className="boutons"><button className="plein" onClick={() => void appeler(window.destin.ouvrirPanel()).catch(e => surErreur(message(e)))}>Ouvrir le panel</button></div>
               <h4>Mode test</h4>
               <p className="aide">Un faux joueur et de faux amis qui répondent, pour voir chaque écran. Rien n'est envoyé au site, rien n'est installé, et ton compte reste connecté.</p>

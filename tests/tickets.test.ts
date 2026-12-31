@@ -46,6 +46,7 @@ describe('tickets', () => {
     expect(d.ticket(id).messages.map(m => m.staff)).toEqual([false, true])
     expect(d.tickets().find(t => t.id === id)!.nonLus).toBe(0)
     d.fermerTicket(id); expect(d.ticket(id).statut).toBe('ferme')
+    expect(() => d.relancerTicket(id, 'Encore moi', { logs: false, piece: null })).toThrow('fermé')
     d.fermer()
   })
 })
