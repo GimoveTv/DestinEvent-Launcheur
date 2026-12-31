@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Ami, Amis as Liste, Geste, MessageAmi } from '../../../commun/types'
+import { Icone } from '../composants/Icone'
+import { Frimousse } from '../composants/Skin'
 import { appeler, message } from '../pont'
+import { Fiche, type Quidam } from './Fiche'
 
 export type EtatAmis = Liste | { panne: string } | null
-interface Props { amis: EtatAmis; relire(): Promise<void> }
+interface Props { amis: EtatAmis; anime: boolean; relire(): Promise<void>; modifier(f: (a: Liste) => Liste): void }
 
 const PRESENCES = { 'en-jeu': 'En jeu', 'en-ligne': 'Dans le launcher', 'hors-ligne': 'Hors ligne' } as const
 const RANG = { 'en-jeu': 0, 'en-ligne': 1, 'hors-ligne': 2 } as const
@@ -12,8 +15,25 @@ const quand = (s: number): string => {
   return d.toDateString() === new Date().toDateString() ? h : `${d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}, ${h}`
 }
 
-export function Amis({ amis, relire }: Props): React.JSX.Element {
+/** Fait tout de suite à l'écran ce que le site va confirmer. */
+export function appliquer(l: Liste, uuid: string, g: Geste): Liste {
+  const a = [...l.amis, ...l.recues, ...l.envoyees, ...l.bloques].find(x => x.uuid === uuid), sans = (x: Ami[]): Ami[] => x.filter(y => y.uuid !== uuid)
+  const r = { ...l, amis: sans(l.amis), recues: sans(l.recues), envoyees: sans(l.envoyees), bloques: g === 'retirer' ? l.bloques : sans(l.bloques) }
+  if (a && g === 'accepter') r.amis = [...r.amis, a]
+  if (a && g === 'bloquer') r.bloques = [...r.bloques, a]
+  return r
+}
+const etatDe = (q: Quidam): string => q.presence && q.presence !== 'hors-ligne' ? PRESENCES[q.presence] : q.vu ? `Vu ${quand(q.vu)}` : PRESENCES['hors-ligne']
+
+/** Tête, pseudo et présence : un clic ouvre le profil. */
+function Personne({ qui, ouvrir }: { qui: Quidam; ouvrir(q: Quidam): void }): React.JSX.Element {
+  return <button className="personne" title={`Voir le profil de ${qui.pseudo}`} onClick={() => ouvrir(qui)}><span className={`medaillon est-${qui.presence ?? 'inconnu'}`}><Frimousse uuid={qui.uuid} /></span><span><strong>{qui.pseudo}</strong><small>{etatDe(qui)}</small></span></button>
+}
+
+export function Amis({ amis, anime, relire, modifier }: Props): React.JSX.Element {
+  const [onglet, setOnglet] = useState<'amis' | 'demandes'>(() => amis && 'amis' in amis && amis.recues.length ? 'demandes' : 'amis')
   const [choisi, setChoisi] = useState<string | null>(null)
+  const [fiche, setFiche] = useState<Quidam | null>(null)
   const [pseudo, setPseudo] = useState('')
   const [info, setInfo] = useState('')
   useEffect(() => { void relire() }, [relire])
@@ -22,32 +42,50 @@ export function Amis({ amis, relire }: Props): React.JSX.Element {
     const e = await appeler(window.destin.ajouterAmi(p)); setPseudo('')
     return e === 'ami' ? `${p} et toi êtes amis.` : `Demande envoyée à ${p}.`
   })
-  const agir = (a: { uuid: string }, g: Geste, dit = ''): void => void faire(async () => { await appeler(window.destin.agirAmi(a.uuid, g)); if (g !== 'accepter' && a.uuid === choisi) setChoisi(null); return dit })
+  const agir = (a: { uuid: string; pseudo: string }, g: Geste, dit = g === 'accepter' ? `${a.pseudo} et toi êtes amis.` : ''): void => void faire(async () => {
+    modifier(l => appliquer(l, a.uuid, g))
+    if (g !== 'accepter' && a.uuid === choisi) setChoisi(null)
+    await appeler(window.destin.agirAmi(a.uuid, g))
+    return dit
+  })
+  const ouvrir = (q: Quidam): void => { setInfo(''); setFiche(q) }
 
   if (amis === null) return <main className="page"><h1>Amis</h1><p className="vide">Chargement…</p></main>
   if ('panne' in amis) return <main className="page"><h1>Amis</h1><p className="vide">{amis.panne}</p><div className="boutons"><button onClick={() => void relire()}>Réessayer</button></div></main>
-  const ami = amis.amis.find(a => a.uuid === choisi), tries = [...amis.amis].sort((a, b) => RANG[a.presence] - RANG[b.presence])
+  const ami = amis.amis.find(a => a.uuid === choisi), tries = [...amis.amis].sort((a, b) => RANG[a.presence] - RANG[b.presence]), n = amis.recues.length
+  const qui = fiche && ([...amis.amis, ...amis.recues, ...amis.envoyees, ...amis.bloques, ...amis.recents].find(a => a.uuid === fiche.uuid) ?? fiche)
   return (
     <main className="page amis">
       <h1>Amis</h1>
       <div className="contenu">
-        <div className="carnet defile">
+        <div className="carnet">
+          <div className="onglets">
+            <button aria-pressed={onglet === 'amis'} onClick={() => setOnglet('amis')}>Amis</button>
+            <button aria-pressed={onglet === 'demandes'} onClick={() => setOnglet('demandes')}>Demandes{n > 0 && <b aria-label={`${n} reçue${n > 1 ? 's' : ''}`}>{Math.min(n, 99)}</b>}</button>
+          </div>
           <form onSubmit={e => { e.preventDefault(); if (pseudo.trim()) ajouter(pseudo.trim()) }}><input aria-label="Pseudo Minecraft" placeholder="Pseudo Minecraft" maxLength={16} spellCheck={false} value={pseudo} onChange={e => setPseudo(e.target.value)} /><button className="plein" disabled={!pseudo.trim()}>Ajouter</button></form>
-          <p className="aide" role="status">{info}</p>
-          {amis.recues.length > 0 && <><h4>Demandes reçues</h4>{amis.recues.map(a => <div key={a.uuid} className="demande"><strong>{a.pseudo}</strong><span className="boutons"><button className="plein" onClick={() => agir(a, 'accepter', `${a.pseudo} et toi êtes amis.`)}>Accepter</button><button onClick={() => agir(a, 'retirer')}>Refuser</button><button className="lien" onClick={() => agir(a, 'bloquer', `${a.pseudo} est bloqué.`)}>Bloquer</button></span></div>)}</>}
-          {tries.length ? tries.map(a => <button key={a.uuid} className="ami" aria-current={a.uuid === choisi} onClick={() => setChoisi(a.uuid)}><i className={a.presence} /><span><strong>{a.pseudo}</strong><small>{a.presence === 'hors-ligne' && a.vu ? `Vu ${quand(a.vu)}` : PRESENCES[a.presence]}</small></span>{a.nonLus > 0 && <b aria-label={`${a.nonLus} non lus`}>{a.nonLus}</b>}</button>)
-            : <p className="vide">Personne pour l'instant. Ajoute quelqu'un par son pseudo Minecraft.</p>}
-          {amis.envoyees.length > 0 && <><h4>En attente de réponse</h4>{amis.envoyees.map(a => <div key={a.uuid} className="demande"><span>{a.pseudo}</span><button className="lien" onClick={() => agir(a, 'retirer')}>Annuler</button></div>)}</>}
-          {amis.recents.length > 0 && <><h4>Joueurs récents</h4>{amis.recents.map(a => <div key={a.uuid} className="demande"><span>{a.pseudo}<small>{quand(a.vu)}</small></span><button className="lien" onClick={() => ajouter(a.pseudo)}>Ajouter</button></div>)}</>}
-          {amis.bloques.length > 0 && <><h4>Bloqués</h4>{amis.bloques.map(a => <div key={a.uuid} className="demande"><span>{a.pseudo}</span><button className="lien" onClick={() => agir(a, 'debloquer')}>Débloquer</button></div>)}</>}
+          <p className="aide" role="status">{fiche ? '' : info}</p>
+          <div className="defile">
+            {onglet === 'demandes' ? <>
+              {n ? amis.recues.map(a => <div key={a.uuid} className="demande recue"><Personne qui={a} ouvrir={ouvrir} /><span className="boutons"><button className="plein" onClick={() => agir(a, 'accepter')}>Accepter</button><button onClick={() => agir(a, 'retirer')}>Refuser</button><button className="lien" onClick={() => agir(a, 'bloquer', `${a.pseudo} est bloqué.`)}>Bloquer</button></span></div>)
+                : <p className="vide">Aucune demande reçue.</p>}
+              {amis.envoyees.length > 0 && <><h4>Demandes envoyées</h4>{amis.envoyees.map(a => <div key={a.uuid} className="demande"><Personne qui={a} ouvrir={ouvrir} /><button className="lien" onClick={() => agir(a, 'retirer')}>Annuler</button></div>)}</>}
+            </> : <>
+              {tries.length ? tries.map(a => <div key={a.uuid} className="ami" aria-current={a.uuid === choisi}><Personne qui={a} ouvrir={ouvrir} /><button className="ecrire" aria-label={`Écrire à ${a.pseudo}${a.nonLus ? `, ${a.nonLus} non lus` : ''}`} title="Écrire" onClick={() => setChoisi(a.uuid)}><Icone nom="amis" />{a.nonLus > 0 && <b>{Math.min(a.nonLus, 99)}</b>}</button></div>)
+                : <p className="vide">Personne pour l'instant. Ajoute quelqu'un par son pseudo Minecraft.</p>}
+              {amis.recents.length > 0 && <><h4>Derniers joueurs connectés</h4>{amis.recents.map(a => <div key={a.uuid} className="demande"><Personne qui={a} ouvrir={ouvrir} /><button className="lien" onClick={() => ajouter(a.pseudo)}>Ajouter</button></div>)}</>}
+              {amis.bloques.length > 0 && <><h4>Bloqués</h4>{amis.bloques.map(a => <div key={a.uuid} className="demande"><Personne qui={a} ouvrir={ouvrir} /><button className="lien" onClick={() => agir(a, 'debloquer')}>Débloquer</button></div>)}</>}
+            </>}
+          </div>
         </div>
-        {ami ? <Conversation key={ami.uuid} ami={ami} agir={agir} relire={relire} /> : <div className="conversation"><p className="vide">Choisis un ami pour lui écrire.</p></div>}
+        {ami ? <Conversation key={ami.uuid} ami={ami} agir={agir} relire={relire} ouvrir={ouvrir} /> : <div className="conversation"><p className="vide">Clique sur la bulle d'un ami pour lui écrire, ou sur sa tête pour voir son profil.</p></div>}
       </div>
+      {qui && <Fiche qui={qui} amis={amis} anime={anime} info={info} etat={qui.presence === 'hors-ligne' && qui.vu ? `Hors ligne, vu ${quand(qui.vu)}` : etatDe(qui)} agir={agir} ajouter={ajouter} ecrire={u => { setOnglet('amis'); setChoisi(u); setFiche(null) }} fermer={() => { setFiche(null); setInfo('') }} />}
     </main>
   )
 }
 
-function Conversation({ ami, agir, relire }: { ami: Ami; agir(a: Ami, g: Geste, dit?: string): void; relire(): Promise<void> }): React.JSX.Element {
+function Conversation({ ami, agir, relire, ouvrir }: { ami: Ami; agir(a: Ami, g: Geste, dit?: string): void; relire(): Promise<void>; ouvrir(q: Quidam): void }): React.JSX.Element {
   const [fil, setFil] = useState<MessageAmi[] | null>(null)
   const [texte, setTexte] = useState('')
   const [erreur, setErreur] = useState('')
@@ -67,9 +105,9 @@ function Conversation({ ami, agir, relire }: { ami: Ami; agir(a: Ami, g: Geste, 
   const vu = fil?.findLast(m => m.moi && m.lu)?.id
   return (
     <div className="conversation">
-      <header><h3>{ami.pseudo}</h3><span>{PRESENCES[ami.presence]}</span>{geste('retirer', 'Retirer', `${ami.pseudo} n'est plus dans tes amis.`)}{geste('bloquer', 'Bloquer', `${ami.pseudo} est bloqué.`)}</header>
+      <header><Personne qui={ami} ouvrir={ouvrir} />{geste('retirer', 'Retirer', `${ami.pseudo} n'est plus dans tes amis.`)}{geste('bloquer', 'Bloquer', `${ami.pseudo} est bloqué.`)}</header>
       <div className="fil-messages defile" tabIndex={0} aria-live="polite">
-        {fil === null ? <p className="vide">{erreur ? '' : 'Chargement…'}</p> : fil.length === 0 ? <p className="vide">Aucun message.</p> : fil.map(m => <div key={m.id} className={m.moi ? 'message moi' : 'message'}><p>{m.texte}</p><small>{quand(m.date)}{m.id === vu ? ' · lu' : ''}</small></div>)}
+        {fil === null ? <p className="vide">{erreur ? '' : 'Chargement…'}</p> : fil.length === 0 ? <p className="vide">Aucun message.</p> : fil.map(m => <div key={m.id} className={m.moi ? 'message moi' : 'message'}>{!m.moi && <Frimousse uuid={ami.uuid} />}<p>{m.texte}</p><small>{quand(m.date)}{m.id === vu ? ' · lu' : ''}</small></div>)}
         <div ref={bas} />
       </div>
       {erreur && <p className="aide" role="alert">{erreur}</p>}

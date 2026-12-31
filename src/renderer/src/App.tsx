@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import logo from '../assets/logo.png'
-import type { Demarrage, MiseAJour, Profil, Progression, Reglages, Statut } from '../../commun/types'
+import type { Amis as ListeAmis, Demarrage, Fermeture, MiseAJour, Profil, Progression, Reglages, Statut } from '../../commun/types'
 import { Icone, type NomIcone } from './composants/Icone'
 import { Lanceur } from './composants/Lanceur'
 import { Scene } from './composants/Scene'
+import { Volume } from './composants/Volume'
 import { Accueil } from './ecrans/Accueil'
 import { Amis, type EtatAmis } from './ecrans/Amis'
 import { Actus, type Nouvelles } from './ecrans/Actus'
 import { Connexion } from './ecrans/Connexion'
 import { Joueur } from './ecrans/Joueur'
 import { Journal } from './ecrans/Journal'
+import { Maintenance } from './ecrans/Maintenance'
 import { Ouverture } from './ecrans/Ouverture'
 import { Parametres } from './ecrans/Parametres'
 import { appeler, message } from './pont'
@@ -53,6 +55,27 @@ export function App(): React.JSX.Element {
     return () => fins.forEach(f => f())
   }, [demarrer])
 
+  // Maintenance totale. Au départ, on attend la réponse deux secondes au plus ; ensuite, une panne du site ne change rien.
+  const [fermeture, setFermeture] = useState<Fermeture | null | undefined>(undefined)
+  const demarre = !!depart
+  useEffect(() => {
+    if (!demarre) return
+    let vivant = true
+    const lire = (): void => { void appeler(window.destin.fermeture()).then(f => { if (vivant) setFermeture(f) }).catch(() => { if (vivant) setFermeture(f => f ?? null) }) }
+    lire()
+    const a = setTimeout(() => setFermeture(f => f ?? null), 2000), b = setInterval(lire, 30000)
+    return () => { vivant = false; clearTimeout(a); clearInterval(b) }
+  }, [demarre])
+  // Le site reconnaît le staff, qui peut entrer et jouer malgré la maintenance.
+  const [staff, setStaff] = useState(false), [passe, setPasse] = useState(false)
+  const enTravaux = !!fermeture || statut?.etat === 'maintenance', compte = profil?.uuid
+  useEffect(() => {
+    if (!enTravaux || !compte) { setStaff(false); setPasse(false); return }
+    let vivant = true
+    void appeler(window.destin.staff()).then(s => { if (vivant) setStaff(s) }).catch(() => {})
+    return () => { vivant = false }
+  }, [enTravaux, compte])
+
   // Le serveur est interrogé toutes les trente secondes, les actualités toutes les cinq minutes.
   const connecte = !!profil
   useEffect(() => {
@@ -66,23 +89,41 @@ export function App(): React.JSX.Element {
   }, [connecte])
 
   // Amis et présence, toutes les quinze secondes.
-  const lireAmis = useCallback(async () => { try { setAmis(await appeler(window.destin.amis())) } catch (e) { setAmis({ panne: message(e) }) } }, [])
+  const tour = useRef(0)
+  const lireAmis = useCallback(async () => {
+    const n = ++tour.current // une réponse dépassée ne remplace pas une plus récente
+    const a = await appeler(window.destin.amis()).catch(e => ({ panne: message(e) }))
+    if (n === tour.current) setAmis(a)
+  }, [])
+  const modifierAmis = useCallback((f: (a: ListeAmis) => ListeAmis) => { tour.current++; setAmis(a => a && 'amis' in a ? f(a) : a) }, [])
   useEffect(() => {
     if (!connecte) return
     void lireAmis()
     const h = setInterval(() => void lireAmis(), 15000)
-    return () => { clearInterval(h); setAmis(null) }
+    return () => { clearInterval(h); tour.current++; setAmis(null) }
   }, [connecte, lireAmis])
-  const attente = amis && 'amis' in amis ? amis.recues.length + amis.amis.reduce((n, a) => n + a.nonLus, 0) : 0
+  const demandes = amis && 'amis' in amis ? amis.recues.length : 0, nonLus = amis && 'amis' in amis ? amis.amis.reduce((n, a) => n + a.nonLus, 0) : 0, attente = demandes + nonLus
+  const detail = [demandes && `${demandes} demande${demandes > 1 ? 's' : ''} d'ami`, nonLus && `${nonLus} message${nonLus > 1 ? 's' : ''}`].filter(Boolean).join(', ')
 
   const enJeu = progression.etape === 'en-jeu', occupe = progression.etape !== 'repos'
   // Le launcher se tait dès que le jeu est ouvert.
   useEffect(() => { if (reglages) sons.regler(reglages.sons && !enJeu, reglages.volume) }, [reglages, enJeu])
   const anime = (reglages?.animations ?? true) && !calme && !enJeu
   const enregistrer = async (r: Reglages): Promise<void> => setReglages(await appeler(window.destin.enregistrerReglages(r)))
+  // Le son change tout de suite ; le fichier n'est écrit qu'une fois le curseur posé.
+  const courants = useRef(reglages), ecriture = useRef(0)
+  courants.current = reglages
+  const changerSon = (actifs: boolean, volume: number): void => {
+    setReglages(r => r && { ...r, sons: actifs, volume })
+    clearTimeout(ecriture.current)
+    ecriture.current = window.setTimeout(() => { if (courants.current) void appeler(window.destin.enregistrerReglages(courants.current)).catch(e => setErreur(message(e))) }, 250)
+  }
   const deconnecter = (): void => { void appeler(window.destin.deconnexion()).then(() => { setDepart(d => d && { ...d, avertissement: null }); setProfil(null); setPage('accueil') }).catch(e => setErreur(message(e))) }
 
-  const pret = depart && reglages, dedans = pret && profil
+  const pret = depart && reglages && fermeture !== undefined
+  // Une partie ou une installation en cours n'est pas coupée.
+  const ferme = pret && fermeture && !occupe && !(passe && (staff || !profil)), dedans = pret && profil && !ferme
+  const ouvrirPanel = (): void => { void appeler(window.destin.ouvrirPanel()).catch(e => setErreur(message(e))) }
   return (
     <div className={`app ${anime ? 'anime' : 'fige'} ${dedans ? 'dedans' : 'porte'} ${page === 'accueil' ? '' : 'lecture'}`}>
       {/* On remonte la rue à mesure que le jeu s'installe ; la porte du manoir s'ouvre au lancement. */}
@@ -90,26 +131,27 @@ export function App(): React.JSX.Element {
 
       {dedans && <nav className="rail" aria-label="Pages">
         <img src={logo} alt="" />
-        {(Object.keys(PAGES) as Page[]).map(p => <button key={p} aria-current={page === p ? 'page' : undefined} aria-label={PAGES[p]} onClick={() => setPage(p)}><Icone nom={p} />{p === 'amis' && attente > 0 && <b aria-label={`${attente} en attente`}>{Math.min(attente, 99)}</b>}<span>{PAGES[p]}</span></button>)}
-        {reglages.accesStaff && <button aria-label="Panel staff" onClick={() => void appeler(window.destin.ouvrirPanel()).catch(e => setErreur(message(e)))}><Icone nom="staff" /><span>Panel staff</span></button>}
+        {(Object.keys(PAGES) as Page[]).map(p => <button key={p} aria-current={page === p ? 'page' : undefined} aria-label={PAGES[p]} onClick={() => setPage(p)}><Icone nom={p} />{p === 'amis' && attente > 0 && <b aria-label={detail}>{Math.min(attente, 99)}</b>}<span>{PAGES[p]}{p === 'amis' && detail && ` : ${detail}`}</span></button>)}
+        {reglages.accesStaff && <button aria-label="Panel staff" onClick={ouvrirPanel}><Icone nom="staff" /><span>Panel staff</span></button>}
       </nav>}
 
       <header className="barre-titre">
-        {reglages && <button aria-pressed={reglages.sons} aria-label={reglages.sons ? 'Couper le son' : 'Activer le son'} title={reglages.sons ? 'Couper le son' : 'Activer le son'} onClick={() => void enregistrer({ ...reglages, sons: !reglages.sons })}><Icone nom={reglages.sons ? 'son' : 'muet'} /></button>}
+        {reglages && <Volume sons={reglages.sons} volume={reglages.volume} changer={changerSon} />}
         <button aria-label="Réduire" onClick={() => void window.destin.fenetre('reduire')}><Icone nom="reduire" /></button>
         <button aria-label="Agrandir ou rétablir" onClick={() => void window.destin.fenetre('agrandir')}><Icone nom="agrandir" /></button>
         <button className="fermer" aria-label="Fermer" onClick={() => void window.destin.fenetre('fermer')}><Icone nom="fermer" /></button>
       </header>
 
       {!pret || maj.etat === 'installation' ? <Ouverture maj={maj} erreur={erreur} reessayer={() => void demarrer()} />
+        : ferme ? <Maintenance fermeture={fermeture} connecte={!!profil} staff={staff} panel={reglages.accesStaff} entrer={() => setPasse(true)} ouvrirPanel={ouvrirPanel} />
         : !profil ? <Connexion depart={depart} erreurInitiale={depart.avertissement} surConnexion={p => { setErreur(null); setProfil(p) }} reessayer={() => void demarrer()} />
           : page === 'joueur' ? <Joueur profil={profil} anime={anime} occupe={occupe} surDeconnexion={deconnecter} />
-            : page === 'amis' ? <Amis amis={amis} relire={lireAmis} /> : page === 'actus' ? <Actus actus={actus} />
+            : page === 'amis' ? <Amis amis={amis} anime={anime} relire={lireAmis} modifier={modifierAmis} /> : page === 'actus' ? <Actus actus={actus} />
               : page === 'journal' ? <Journal lignes={journal} />
                 : page === 'parametres' ? <Parametres reglages={reglages} machine={depart.machine} maj={maj} version={depart.version} occupe={occupe} surChange={enregistrer} surErreur={setErreur} />
                   : <Accueil depart={depart} statut={statut} actus={actus} maj={maj} versActus={() => setPage('actus')} />}
 
-      {dedans && <Lanceur profil={profil} nomServeur={depart.nomServeur} statut={statut} progression={progression} reglages={reglages} anime={anime} surErreur={setErreur} versJoueur={() => setPage('joueur')} />}
+      {dedans && <Lanceur profil={profil} staff={staff} nomServeur={depart.nomServeur} statut={statut} progression={progression} reglages={reglages} anime={anime} surErreur={setErreur} versJoueur={() => setPage('joueur')} />}
 
       {pret && <div className="avis">
         {erreur && <div className="bandeau" role="alert"><p>{erreur}</p>{profil && page !== 'journal' && <button className="lien" onClick={() => setPage('journal')}>Voir les logs</button>}<button className="lien" onClick={() => setErreur(null)}>Fermer</button></div>}

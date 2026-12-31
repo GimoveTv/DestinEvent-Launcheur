@@ -10,7 +10,7 @@ import { assainir, machine } from '../src/main/reglages'
 import { expliquer, lireRetour, uuidTest, versMinecraft } from '../src/main/services/auth'
 import { autorise } from '../src/main/services/minecraft'
 import { ErreurHttp, urlSure } from '../src/main/services/reseau'
-import { lireActus, ping, texteBrut } from '../src/main/services/statut'
+import { lireActus, lireFermeture, ping, texteBrut } from '../src/main/services/statut'
 import { activerPacks, cheminSur, imposerCles, lireManifeste, recupererManifeste, synchroniser } from '../src/main/services/synchro'
 import { Telechargeur } from '../src/main/services/telechargement'
 
@@ -154,4 +154,12 @@ it('interroge un serveur Minecraft, même en morceaux', async () => {
 it('lit les actus actuelles sans exécuter de HTML', () => {
   const a = lireActus([{ title: 'v', content: 'a<br>b<script>x', publish_date: '2026-01-01' }, { title: 'n', tag: 'Teaser', link: 'javascript:1', publish_date: '2026-02-01' }, null])
   expect(a.map(x => x.titre)).toEqual(['n', 'v']); expect(a[1]!.contenu).toBe('a\nbx'); expect(a[0]!.lien).toBeNull(); expect(lireActus({})).toEqual([])
+})
+
+describe('maintenance totale', () => {
+  it('ne ferme le launcher que sur ordre clair du site', () => {
+    for (const o of [null, {}, { maintenance: true }, { fermeture: null }, { fermeture: { site: true, launcher: false } }, { fermeture: { launcher: 'oui' } }]) expect(lireFermeture(o)).toBeNull()
+    expect(lireFermeture({ fermeture: { launcher: true, titre: 'Pause', texte: 'Un\n\n**Deux** <img src=x>' }, liens: { discord: 'https://discord.gg/x' } })).toEqual({ titre: 'Pause', texte: 'Un\n\n**Deux**', discord: 'https://discord.gg/x' })
+    expect(lireFermeture({ fermeture: { launcher: true, texte: 'x'.repeat(9999) }, liens: { discord: 'javascript:alert(1)' } })).toMatchObject({ titre: 'Maintenance', texte: 'x'.repeat(2000), discord: null })
+  })
 })

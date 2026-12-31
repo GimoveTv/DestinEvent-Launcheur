@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Machine, MiseAJour, Reglages } from '../../../commun/types'
 import { appeler, message } from '../pont'
 import { APropos } from './APropos'
@@ -6,7 +6,7 @@ import { APropos } from './APropos'
 interface Props { reglages: Reglages; machine: Machine; maj: MiseAJour; version: string; occupe: boolean; surChange(r: Reglages): Promise<void>; surErreur(t: string): void }
 
 const TAILLES: [number, number][] = [[1280, 720], [1600, 900], [1920, 1080], [2560, 1440]]
-const ONGLETS = ['Performances', 'Affichage', 'Lancement', 'Ambiance', 'Fichiers', 'Staff', 'À propos'] as const
+const ONGLETS = ['Performances', 'Affichage', 'Lancement', 'Ambiance', 'Fichiers', 'À propos'] as const
 
 function Bascule({ nom, aide, active, changer }: { nom: string; aide: string; active: boolean; changer(v: boolean): void }): React.JSX.Element {
   return <label className="bascule large"><span>{nom}<small>{aide}</small></span><input type="checkbox" checked={active} onChange={e => changer(e.target.checked)} /><i /></label>
@@ -16,6 +16,7 @@ export function Parametres({ reglages: r, machine: m, maj, version, occupe, surC
   const [onglet, setOnglet] = useState<(typeof ONGLETS)[number]>('Performances')
   const [ram, setRam] = useState(r.ramGo)
   const [volume, setVolume] = useState(r.volume)
+  useEffect(() => setVolume(r.volume), [r.volume]) // réglé aussi depuis la barre de titre
   const [info, setInfo] = useState('')
   const changer = (x: Partial<Reglages>): void => { void surChange({ ...r, ...x }).catch(e => surErreur(message(e))) }
   const faire = async (f: () => Promise<string>): Promise<void> => { try { setInfo(await f()) } catch (e) { setInfo(message(e)) } }
@@ -50,6 +51,9 @@ export function Parametres({ reglages: r, machine: m, maj, version, occupe, surC
               <div className="tailles">{[...(TAILLES.some(t => t.join('x') === taille) ? [] : [[r.largeur, r.hauteur] as [number, number]]), ...TAILLES].map(([l, h]) =>
                 <button key={`${l}x${h}`} aria-pressed={taille === `${l}x${h}`} onClick={() => changer({ largeur: l, hauteur: h })}>{l} × {h}</button>)}</div>
             </fieldset>
+            <Bascule nom="Accès Panel Staff" aide="Réservé à l'équipe de l'événement." active={r.accesStaff} changer={v => changer({ accesStaff: v })} />
+            {r.accesStaff && <><p className="aide">Le panel s'ouvre dans sa propre fenêtre et demande ton pseudo et ton mot de passe staff.</p>
+              <div className="boutons"><button className="plein" onClick={() => void appeler(window.destin.ouvrirPanel()).catch(e => surErreur(message(e)))}>Ouvrir le panel</button></div></>}
           </>}
           {onglet === 'Lancement' && <>
             <Bascule nom="Rejoindre le serveur directement" aide="Sinon, tu arrives au menu du jeu." active={r.rejoindre} changer={v => changer({ rejoindre: v })} />
@@ -77,11 +81,6 @@ export function Parametres({ reglages: r, machine: m, maj, version, occupe, surC
             <p className="aide" role="status">{info || '« Réparer » revérifie chaque fichier. Tes réglages du jeu sont gardés.'}</p>
           </>}
           {onglet === 'À propos' && <APropos version={version} maj={maj} occupe={occupe} surErreur={surErreur} />}
-          {onglet === 'Staff' && <>
-            <Bascule nom="Accès Panel Staff" aide="Réservé à l'équipe de l'événement." active={r.accesStaff} changer={v => changer({ accesStaff: v })} />
-            {r.accesStaff && <><p className="aide">Le panel s'ouvre dans sa propre fenêtre et demande ton pseudo et ton mot de passe staff.</p>
-              <div className="boutons"><button className="plein" onClick={() => void appeler(window.destin.ouvrirPanel()).catch(e => surErreur(message(e)))}>Ouvrir le panel</button></div></>}
-          </>}
         </section>
       </div>
     </main>

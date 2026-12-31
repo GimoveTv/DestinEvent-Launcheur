@@ -1,8 +1,14 @@
 /** Types partagés entre le processus principal, le preload et l'interface. */
 export interface Profil { pseudo: string; uuid: string; skin: string | null; test: boolean }
 
+/** Skin d'un joueur : « fin » pour les bras de trois pixels, « ancien » pour une image de 64 × 32. */
+export interface Skin { image: string; fin: boolean; ancien: boolean }
+
 export type EtatServeur = 'en-ligne' | 'hors-ligne' | 'maintenance'
 export interface Statut { etat: EtatServeur; joueurs: number; max: number; message: string; boucle: string | null }
+
+/** Maintenance totale décidée par le staff : le launcher ne montre plus que ce message. */
+export interface Fermeture { titre: string; texte: string; discord: string | null }
 
 export interface Actu { titre: string; contenu: string; auteur: string; date: string; etiquette: string; lien: string | null }
 
@@ -48,7 +54,7 @@ export type MiseAJour =
 
 export type Presence = 'en-jeu' | 'en-ligne' | 'hors-ligne'
 export interface Ami { uuid: string; pseudo: string; presence: Presence; vu: number | null; nonLus: number }
-export interface Amis { amis: Ami[]; recues: Ami[]; envoyees: Ami[]; bloques: Ami[]; recents: { uuid: string; pseudo: string; vu: number }[] }
+export interface Amis { amis: Ami[]; recues: Ami[]; envoyees: Ami[]; bloques: Ami[]; recents: { uuid: string; pseudo: string; vu: number; presence?: Presence }[] }
 export interface MessageAmi { id: number; moi: boolean; texte: string; date: number; lu: boolean }
 export const GESTES = ['accepter', 'retirer', 'bloquer', 'debloquer'] as const
 export type Geste = (typeof GESTES)[number]
@@ -62,6 +68,8 @@ export interface Commandes {
   annulerConnexion(): void
   deconnexion(): void
   statut(): Statut
+  fermeture(): Fermeture | null
+  staff(): boolean
   actus(): Actu[]
   jouer(): void
   annuler(): void
@@ -77,6 +85,7 @@ export interface Commandes {
   installerMiseAJour(): void
   reporterMiseAJour(): void
   amis(): Amis
+  skin(uuid: string): Skin | null
   ajouterAmi(pseudo: string): 'ami' | 'demande'
   agirAmi(uuid: string, geste: Geste): void
   messages(uuid: string): MessageAmi[]
@@ -85,7 +94,7 @@ export interface Commandes {
   fenetre(action: 'reduire' | 'agrandir' | 'fermer'): void
 }
 export type NomCommande = keyof Commandes
-export const COMMANDES: NomCommande[] = ['demarrage', 'connexion', 'annulerConnexion', 'deconnexion', 'statut', 'actus', 'jouer', 'annuler', 'reparer', 'viderCache', 'ouvrirDossier', 'choisirJava', 'enregistrerReglages', 'copierJournal', 'ouvrirLien', 'miseAJour', 'chercherMiseAJour', 'installerMiseAJour', 'reporterMiseAJour', 'amis', 'ajouterAmi', 'agirAmi', 'messages', 'envoyerMessage', 'ouvrirPanel', 'fenetre']
+export const COMMANDES: NomCommande[] = ['demarrage', 'connexion', 'annulerConnexion', 'deconnexion', 'statut', 'fermeture', 'staff', 'actus', 'jouer', 'annuler', 'reparer', 'viderCache', 'ouvrirDossier', 'choisirJava', 'enregistrerReglages', 'copierJournal', 'ouvrirLien', 'miseAJour', 'chercherMiseAJour', 'installerMiseAJour', 'reporterMiseAJour', 'amis', 'skin', 'ajouterAmi', 'agirAmi', 'messages', 'envoyerMessage', 'ouvrirPanel', 'fenetre']
 
 export interface Evenements { progression: Progression; journal: string[]; plantage: string; miseAJour: MiseAJour }
 

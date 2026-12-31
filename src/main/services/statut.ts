@@ -1,7 +1,7 @@
 import { resolveSrv } from 'node:dns/promises'
 import { connect } from 'node:net'
 import type { Config } from '../config'
-import type { Actu, Statut } from '../../commun/types'
+import type { Actu, Fermeture, Statut } from '../../commun/types'
 import { lireJson, urlSure } from './reseau'
 
 const varint = (n: number): Buffer => { const o: number[] = []; n >>>= 0; do { const b = n & 127; n >>>= 7; o.push(n ? b | 128 : b) } while (n); return Buffer.from(o) }
@@ -47,6 +47,16 @@ export async function ping(hote: string, port: number, delai = 5000): Promise<Re
 
 interface EtatDistant { maintenance?: boolean; maintenance_message?: string; boucle?: unknown; phase?: unknown }
 const sansHtml = (t: unknown): string => String(t ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').trim()
+
+/** Rien si le launcher est ouvert. Une panne du site lève une erreur : elle ne ferme ni ne rouvre le launcher. */
+export function lireFermeture(o: unknown): Fermeture | null {
+  const e = o as { fermeture?: { launcher?: unknown; titre?: unknown; texte?: unknown } | null; liens?: { discord?: unknown } } | null
+  if (e?.fermeture?.launcher !== true) return null
+  let discord: string | null = null
+  try { if (e.liens?.discord) discord = urlSure(String(e.liens.discord)) } catch { /* lien douteux : ignoré */ }
+  return { titre: sansHtml(e.fermeture.titre).slice(0, 80) || 'Maintenance', texte: sansHtml(e.fermeture.texte).slice(0, 2000) || 'DestinEvent est en maintenance.', discord }
+}
+export const recupererFermeture = async (c: Config): Promise<Fermeture | null> => c.urls.etat ? lireFermeture(await lireJson(c.urls.etat, { cache: 'no-store' }, 8000)) : null
 
 export async function lireStatut(c: Config): Promise<Statut> {
   const lire = (url: string): Promise<EtatDistant | null> => url ? lireJson<EtatDistant>(url, { cache: 'no-store' }, 8000).catch(() => null) : Promise.resolve(null)

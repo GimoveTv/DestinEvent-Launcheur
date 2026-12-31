@@ -26,8 +26,10 @@ jobs:
         id: version
         run: |
           $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          $publiees = gh api "repos/$env:GITHUB_REPOSITORY/releases" --paginate --jq '.[].tag_name'
+          $brut = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=100"
           if ($LASTEXITCODE) { throw 'Lecture des versions impossible' }
+          # Une version compte comme publiée si latest.yml y est : c'est le fichier que lisent les launchers et l'installateur.
+          $publiees = $brut | ConvertFrom-Json | Where-Object { $_.assets.name -contains 'latest.yml' } | ForEach-Object tag_name
           $nouvelle = -not (@($publiees) | Where-Object { $_ -ieq "v$v" })
           "numero=$v" >> $env:GITHUB_OUTPUT
           "nouvelle=$("$nouvelle".ToLower())" >> $env:GITHUB_OUTPUT
@@ -53,5 +55,15 @@ jobs:
           $v = '${{ steps.version.outputs.numero }}'
           # Le paquet sert aux mises à jour. L'installateur, lui, est toujours le même fichier : il télécharge le dernier paquet.
           $exe = "dist/DestinEvent-Paquet-$v.exe"
-          gh release create "v$v" installateur/DestinEvent-Installateur.exe $exe "$exe.blockmap" dist/latest.yml --title "DestinEvent $v" --generate-notes --target $env:GITHUB_SHA
+          gh release view "v$v" *> $null
+          if ($LASTEXITCODE) {
+            gh release create "v$v" installateur/DestinEvent-Installateur.exe $exe "$exe.blockmap" dist/latest.yml --title "DestinEvent $v" --generate-notes --target $env:GITHUB_SHA
+            exit $LASTEXITCODE
+          }
+          # La release a été créée à la main : on la complète, latest.yml en dernier.
+          gh release upload "v$v" installateur/DestinEvent-Installateur.exe $exe "$exe.blockmap" --clobber
+          if ($LASTEXITCODE) { exit 1 }
+          gh release upload "v$v" dist/latest.yml --clobber
+          if ($LASTEXITCODE) { exit 1 }
+          gh release edit "v$v" --draft=false
           exit $LASTEXITCODE

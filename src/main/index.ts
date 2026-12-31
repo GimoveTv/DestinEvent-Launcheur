@@ -15,7 +15,8 @@ import { assurerJava } from './services/java'
 import { lancer, Minecraft, rapportPlantage } from './services/minecraft'
 import { MiseAJourLauncher } from './services/miseAJour'
 import { ErreurJoueur, urlSure } from './services/reseau'
-import { lireStatut, recupererActus } from './services/statut'
+import { Skins } from './services/skins'
+import { lireStatut, recupererActus, recupererFermeture } from './services/statut'
 import { recupererManifeste, synchroniser } from './services/synchro'
 import { Telechargeur } from './services/telechargement'
 
@@ -45,6 +46,8 @@ function demarrer(): void {
     config.microsoftRedirection, (url, retour, signal) => fenetreMicrosoft(fenetre, url, retour, signal))
 
   const communaute = new Communaute({ site: config.urls.site, mojang: config.mojang, compte: () => auth.compte(), essai: dev && !!process.env.DESTIN_MOJANG })
+
+  const skins = new Skins(config.mojang)
 
   let travail: AbortController | null = null, partie = false, connexions = 0
   electronUpdater.autoUpdater.logger = null
@@ -134,6 +137,8 @@ function demarrer(): void {
     annulerConnexion: () => auth.annuler(),
     async deconnexion() { await communaute.quitter(); await auth.deconnecter() },
     statut: () => lireStatut(config),
+    fermeture: () => recupererFermeture(config),
+    staff: () => communaute.staff(),
     actus: () => recupererActus(config),
     jouer: () => preparer(true, false),
     annuler: () => travail?.abort(),
@@ -175,6 +180,7 @@ function demarrer(): void {
     },
     reporterMiseAJour: () => maj.reporter(),
     amis: () => communaute.amis(),
+    skin: uuid => skins.lire(String(uuid)),
     ajouterAmi: pseudo => communaute.ajouter(String(pseudo).trim()),
     agirAmi: (uuid, geste) => communaute.agir(String(uuid), geste),
     messages: uuid => communaute.messages(String(uuid)),
@@ -189,7 +195,7 @@ function demarrer(): void {
     // Seule notre page, dans son cadre principal, peut donner des ordres.
     if (e.sender !== fenetre?.webContents || e.senderFrame !== fenetre.webContents.mainFrame) return { ok: false, erreur: 'Refusé' }
     try { return { ok: true, valeur: await (f as (...x: unknown[]) => unknown)(...a) } }
-    catch (x) { const erreur = expliquer(x); if (nom !== 'amis' && nom !== 'messages') noter(`${nom} : ${erreur}`); return { ok: false, erreur } }
+    catch (x) { const erreur = expliquer(x); if (!['amis', 'messages', 'fermeture', 'staff'].includes(nom)) noter(`${nom} : ${erreur}`); return { ok: false, erreur } }
   })
 
   ouvrirFenetre()

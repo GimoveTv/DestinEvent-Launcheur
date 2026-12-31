@@ -12,7 +12,7 @@ Tout se règle dans [`config/launcher.config.json`](config/launcher.config.json)
 | `urls.site` | Adresse du site : amis, messages et panneau staff passent par elle |
 | `urls.manifestes` | Adresse de la liste des mods |
 | `urls.actus` | Actualités, écrites dans le panneau staff |
-| `urls.etat`, `urls.session` | État du serveur, boucle en cours et maintenance, qui bloque le bouton Jouer |
+| `urls.etat`, `urls.session` | État du serveur, boucle en cours et maintenance : l'annonce bloque le bouton Jouer, la fermeture totale remplace tout le launcher par le message du staff |
 | `miseAJour` | Compte et dépôt GitHub pour la mise à jour automatique du launcher |
 
 Ce fichier part chez les joueurs : n'y mets jamais de mot de passe. Un `CLIENT_ID` est public, ce n'est pas un secret.
@@ -86,7 +86,7 @@ Il n'est pas signé : Windows affichera « Éditeur inconnu » (Informations com
 
 ## 5. Mise à jour automatique
 
-**Pour publier :** augmente `version` dans `package.json`, puis envoie sur `main` (*Commit* et *Push* dans GitHub Desktop). [`publier.yml`](.github/workflows/publier.yml) teste, compile et crée la release en quelques minutes. L'avancement est dans l'onglet **Actions** du dépôt. Si le numéro n'a pas changé, rien n'est publié.
+**Pour publier :** augmente `version` dans `package.json`, puis envoie sur `main` (*Commit* et *Push* dans GitHub Desktop). [`publier.yml`](.github/workflows/publier.yml) teste, compile et crée la release en quelques minutes. L'avancement est dans l'onglet **Actions** du dépôt. Si le numéro n'a pas changé, rien n'est publié. **Ne crée pas la release toi-même** : si elle existe déjà sans ses fichiers, GitHub la complète au prochain envoi.
 
 **Chez le joueur :**
 
@@ -99,13 +99,13 @@ Le dépôt doit rester public : c'est là que les launchers lisent les versions.
 
 ## 6. Amis, messages et panneau staff
 
-- **Amis** : le joueur prouve son compte auprès de Mojang, comme pour entrer sur un serveur. Le site ne reçoit jamais son jeton Minecraft. Les messages sont effacés du site après 90 jours.
-- **Accès Panel Staff** : coupé au départ (*Paramètres*, onglet *Staff*). Il ouvre le panneau du site dans une fenêtre à part, qui ne peut aller nulle part ailleurs. Le mot de passe est vérifié par le site, jamais par le launcher.
+- **Amis** : le joueur prouve son compte auprès de Mojang, comme pour entrer sur un serveur. Le site ne reçoit jamais son jeton Minecraft. Les messages sont effacés du site après 90 jours. Les skins des joueurs viennent directement de Mojang et restent une heure en mémoire.
+- **Accès Panel Staff** : coupé au départ (*Paramètres*, onglet *Affichage*). Il ouvre le panneau du site dans une fenêtre à part, qui ne peut aller nulle part ailleurs. Le mot de passe est vérifié par le site, jamais par le launcher.
 - **Ordre de mise en ligne** : le site d'abord, le launcher ensuite. Depuis la version 0.0.6, il lit `/api`.
 
 ## Organisation
 
-- `src/main/services/` : `auth` (Microsoft → Xbox → Minecraft), `synchro` (mods), `telechargement` (SHA-1, reprises), `java`, `minecraft` (NeoForge et lancement), `statut` (serveur et actus), `miseAJour` (le launcher lui-même), `amis` (amis et messages). `fenetrePanel.ts` ouvre le panneau staff.
+- `src/main/services/` : `auth` (Microsoft → Xbox → Minecraft), `synchro` (mods), `telechargement` (SHA-1, reprises), `java`, `minecraft` (NeoForge et lancement), `statut` (serveur et actus), `miseAJour` (le launcher lui-même), `amis` (amis et messages), `skins` (têtes et personnages). `fenetrePanel.ts` ouvre le panneau staff.
 - `src/preload/` : la seule passerelle avec l'interface (`contextIsolation`, `sandbox`).
 - `src/renderer/` : l'interface. `ecrans/` contient une page par fichier, `composants/` ce qu'elles partagent.
 - `src/commun/legal.json` : conditions d'utilisation, confidentialité et mention de non-affiliation. Le même fichier sert à *Paramètres → À propos* et à la page `/legal/` du site. Après une modification, lance `npm run manifeste` : il recopie dans `launcher/web/commun/` ce que le site partage avec le launcher (textes, logo, polices, décor) et l'installateur dans `launcher/web/telecharger/`.

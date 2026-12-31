@@ -26,6 +26,8 @@ export class Communaute {
     this.session = null
     if (s) await this.envoyer('DELETE', '/connexion', undefined, s.jeton).catch(() => {})
   }
+  /** Le site reconnaît un compte du staff. */
+  async staff(): Promise<boolean> { return (await this.appeler<{ staff: boolean }>('GET', '/moi')).staff === true }
   amis(): Promise<Amis> { return this.appeler('GET', '/amis') }
   async ajouter(pseudo: string): Promise<'ami' | 'demande'> {
     if (!/^\w{3,16}$/.test(pseudo)) throw new ErreurJoueur('Un pseudo Minecraft fait 3 à 16 lettres, chiffres ou tirets bas.')
