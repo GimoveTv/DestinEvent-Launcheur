@@ -12,5 +12,6 @@
     "session": "https://destinevent.alwaysdata.net/api/etat"
   },
   "versionsParDefaut": { "minecraft": "1.21.1", "neoforge": "21.1.248" },
+  "discordApplication": "1587945573741363200",
   "miseAJour": { "githubProprietaire": "GimoveTv", "githubDepot": "DestinEvent-Launcheur" }
 }

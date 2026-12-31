@@ -10,6 +10,25 @@ export interface Statut { etat: EtatServeur; joueurs: number; max: number; messa
 /** Maintenance totale décidée par le staff : le launcher ne montre plus que ce message. */
 export interface Fermeture { titre: string; texte: string; discord: string | null }
 
+/** Ce que le staff décide pour tous les launchers. « fin » : sur l'horloge de ce PC, déjà corrigée. */
+export interface Diffusion { id: string; texte: string; alerte: boolean }
+export interface Decompte { titre: string; texte: string; fin: number }
+export interface Regie { fermeture: Fermeture | null; diffusion: Diffusion | null; decompte: Decompte | null }
+export const GENRES_SIGNAL = ['glitch', 'radio', 'avis', 'code'] as const
+export interface Signal { id: number; genre: (typeof GENRES_SIGNAL)[number]; titre: string; texte: string }
+
+/** Les boucles déjà vécues : numéros, dates et vies. Jamais de salle ni de piège. */
+export interface BoucleVecue { boucle: number; debut: number; fin: number; perdues: number; issue: 'vecue' | 'blessee' | 'finale' }
+export interface Dossier { matricule: string; arrivee: number | null; boucles: BoucleVecue[] }
+
+export type Page = 'accueil' | 'joueur' | 'amis' | 'actus' | 'captures' | 'journal' | 'parametres'
+export interface Capture { nom: string; date: number; taille: number }
+/** Le pack installé face à celui du site. « octets » : ce qu'il reste à télécharger. */
+export interface EtatJeu { version: string; installe: boolean; pret: boolean; octets: number; packActif: boolean }
+export interface Integrite { version: string; total: number; abimes: { chemin: string; raison: 'absent' | 'modifié' }[]; enTrop: string[]; /** Fichiers de Minecraft, Java ou NeoForge à reprendre. */ base: number }
+export interface Point { nom: string; valeur: string; etat: 'vert' | 'orange' | 'rouge'; conseil: string }
+export interface Signalement { genre: 'bug' | 'comportement'; cible: string; texte: string }
+
 /** Temps passé en jeu sur ce PC, en secondes. « semaine » : les sept derniers jours, aujourd'hui en dernier. */
 export interface TempsJeu { total: number; parties: number; longue: number; derniere: number | null; semaine: number[] }
 /** Le personnage du joueur, vu par le serveur. viesMax vaut 0 pour le staff, qui ne joue pas ses vies. */
@@ -43,6 +62,18 @@ export interface Reglages {
   animations: boolean
   /** Montre l'entrée du panel staff. Coupé par défaut. */
   accesStaff: boolean
+  /** Cache à l'écran ce qui ne doit pas passer en direct. */
+  streamer: boolean
+  notifications: boolean
+  /** Montre l'activité sur le profil Discord. */
+  discord: boolean
+  /** Petit aide-mémoire au moment de jouer. */
+  rappel: boolean
+  /** Télécharge les mises à jour du jeu avant la session. */
+  avance: boolean
+  /** Distance de vue imposée au jeu, en chunks. 0 : celle du joueur. */
+  distance: number
+  logsDetailles: boolean
 }
 
 export interface Machine { ramTotaleGo: number; ramMinGo: number; ramMaxGo: number; ramConseilleeGo: number }
@@ -65,7 +96,7 @@ export const GESTES = ['accepter', 'retirer', 'bloquer', 'debloquer'] as const
 export type Geste = (typeof GESTES)[number]
 
 /** Mode test : entrer, quitter, ou provoquer une situation. */
-export type ActionEssai = 'entrer' | 'quitter' | 'demande' | 'message' | 'maintenance' | 'erreur'
+export type ActionEssai = 'entrer' | 'quitter' | 'demande' | 'message' | 'maintenance' | 'erreur' | 'derniere-vie' | 'elimine' | 'rebours' | 'annonce' | 'panne' | Signal['genre']
 
 export type Resultat<T> = { ok: true; valeur: T } | { ok: false; erreur: string }
 
@@ -78,12 +109,25 @@ export interface Commandes {
   essai(action: ActionEssai): Profil | null
   deconnexion(): void
   statut(): Statut
-  fermeture(): Fermeture | null
+  regie(): Regie
+  signaux(): Signal[]
   staff(): boolean
   /** Change à chaque modification faite dans le panneau staff. */
   direct(): string
   temps(uuid: string): TempsJeu
   personnage(): MonPersonnage | null
+  dossier(): Dossier | null
+  etatJeu(): EtatJeu
+  /** Installe tout sans ouvrir le jeu, et ne reprend que ce qui manque ou a changé. */
+  precharger(): void
+  controler(): Integrite | null
+  diagnostic(): Point[]
+  captures(): Capture[]
+  imageCapture(nom: string, grande: boolean): string
+  copierCapture(nom: string): void
+  montrerCaptures(nom: string | null): void
+  signaler(s: Signalement): void
+  envoyerJournal(): void
   actus(): Actu[]
   jouer(): void
   annuler(): void
@@ -108,9 +152,9 @@ export interface Commandes {
   fenetre(action: 'reduire' | 'agrandir' | 'fermer'): void
 }
 export type NomCommande = keyof Commandes
-export const COMMANDES: NomCommande[] = ['demarrage', 'connexion', 'annulerConnexion', 'essai', 'deconnexion', 'statut', 'fermeture', 'staff', 'direct', 'temps', 'personnage', 'actus', 'jouer', 'annuler', 'reparer', 'viderCache', 'ouvrirDossier', 'choisirJava', 'enregistrerReglages', 'copierJournal', 'ouvrirLien', 'miseAJour', 'chercherMiseAJour', 'installerMiseAJour', 'reporterMiseAJour', 'amis', 'skin', 'ajouterAmi', 'agirAmi', 'messages', 'envoyerMessage', 'ouvrirPanel', 'fenetre']
+export const COMMANDES: NomCommande[] = ['demarrage', 'connexion', 'annulerConnexion', 'essai', 'deconnexion', 'statut', 'regie', 'signaux', 'staff', 'direct', 'temps', 'personnage', 'dossier', 'etatJeu', 'precharger', 'controler', 'diagnostic', 'captures', 'imageCapture', 'copierCapture', 'montrerCaptures', 'signaler', 'envoyerJournal', 'actus', 'jouer', 'annuler', 'reparer', 'viderCache', 'ouvrirDossier', 'choisirJava', 'enregistrerReglages', 'copierJournal', 'ouvrirLien', 'miseAJour', 'chercherMiseAJour', 'installerMiseAJour', 'reporterMiseAJour', 'amis', 'skin', 'ajouterAmi', 'agirAmi', 'messages', 'envoyerMessage', 'ouvrirPanel', 'fenetre']
 
-export interface Evenements { progression: Progression; journal: string[]; plantage: string; miseAJour: MiseAJour }
+export interface Evenements { progression: Progression; journal: string[]; plantage: string; miseAJour: MiseAJour; avis: string; aller: Page }
 
 export type Pont = { [K in NomCommande]: (...a: Parameters<Commandes[K]>) => Promise<Resultat<ReturnType<Commandes[K]>>> } & {
   ecouter<K extends keyof Evenements>(nom: K, f: (v: Evenements[K]) => void): () => void

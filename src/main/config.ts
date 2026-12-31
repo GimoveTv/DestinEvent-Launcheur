@@ -10,6 +10,8 @@ export interface Config {
   /** Service qui confirme l'identité d'un compte Minecraft. */
   mojang: string
   versionsParDefaut: { minecraft: string; neoforge: string }
+  /** Application Discord dont le nom s'affiche sur le profil. Un identifiant public, pas un secret. */
+  discordApplication: string
   miseAJour: { githubProprietaire: string; githubDepot: string }
 }
 

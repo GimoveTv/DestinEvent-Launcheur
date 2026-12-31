@@ -1,12 +1,16 @@
 import { setTimeout as attendre } from 'node:timers/promises'
 import { crc32, deflateSync } from 'node:zlib'
-import type { Ami, Amis, Fermeture, Geste, MessageAmi, MonPersonnage, Presence, Profil, Progression, Skin, TempsJeu } from '../../commun/types'
-import { ErreurJoueur } from './reseau'
+import type { Ami, Amis, Dossier, Fermeture, Geste, MessageAmi, MonPersonnage, Presence, Profil, Progression, Regie, Signal, Skin, TempsJeu } from '../../commun/types'
+import { ErreurJoueur, ErreurPanne } from './reseau'
 
 type Teintes = [peau: string, cheveux: string, haut: string, bas: string]
 const MOI = '00000000-0000-4000-8000-000000000000'
 const TEINTES: Teintes[] = [['e0ac88', '3b2430', 'ff1fa0', '2b2f45'], ['f0c9a8', 'b5532a', '3a7d6b', '3a3346'], ['8d5a3c', '1d1518', 'd9a441', '27384f'], ['e8b999', 'd8c27a', '6a4fb3', '40313a'], ['c98d68', '5a3a22', 'a13238', '2a2a33'], ['f2d3bd', '2c4a6e', 'd8d4dc', '513a5c']]
 const REPONSES = ['Haha, carrément.', 'Je finis un truc et j\'arrive.', 'Tu as vu la brume près de la mairie ?', 'On se retrouve devant la mairie ?', 'Attends, il y a un bruit bizarre chez moi.']
+const SIGNAUX: Record<Signal['genre'], [titre: string, texte: string]> = {
+  glitch: ['', ''], radio: ['Fréquence 88.8', '…quelqu\'un m\'entend ? Il y a de la lumière à la gare… ne répondez pas si on vous appelle par votre nom…'],
+  avis: ['Alma Delmas', 'Vue pour la dernière fois devant la mairie, un soir de brume. Elle disait être déjà venue.'], code: ['Transmission', 'LE BUS NE PART JAMAIS DEUX FOIS']
+}
 const VENUS = ['Brume_Test', 'Ortie_Test', 'Cendre_Test', 'Lanterne_Test']
 
 /** Dessine un skin simple de 64 × 64, pour ne prendre celui de personne. */
@@ -38,7 +42,12 @@ export function peindre([peau, cheveux, haut, bas]: Teintes): Skin {
 export class Demo {
   readonly profil: Profil
   travaux = false
-  readonly personnage: MonPersonnage = { nom: 'Alma Delmas', vies: 2, viesMax: 3, elimine: false, boucle: 2 }
+  /** Le site fait semblant d'être en panne. */
+  panne = false
+  private fin: number | null = null
+  private annonce = 0
+  private recus: Signal[] = []
+  personnage: MonPersonnage = { nom: 'Alma Delmas', vies: 2, viesMax: 3, elimine: false, boucle: 2 }
   temps: TempsJeu = { total: 45300, parties: 14, longue: 9900, derniere: Date.now() - 86400_000, semaine: [0, 6000, 0, 2400, 0, 9900, 0] }
   private l: Amis
   private fils = new Map<string, MessageAmi[]>()
@@ -67,6 +76,31 @@ export class Demo {
   }
   fermeture(): Fermeture | null {
     return this.travaux ? { titre: '🔧 Maintenance du serveur 🔧', texte: 'Bonjour à tous ! 👋\n\nLe serveur **DestinEvent** est actuellement en maintenance.\n\n⏳ **Durée :** indéterminée pour le moment.\n\nCeci est un exemple du mode test : les joueurs ne voient rien. Clique encore sur «\u00a0Maintenance\u00a0», en haut, pour rouvrir.', discord: null } : null
+  }
+
+  regie(): Regie {
+    if (this.panne) throw new ErreurPanne('Panne simulée du site.')
+    return {
+      fermeture: this.fermeture(),
+      diffusion: this.annonce ? { id: `essai-${this.annonce}`, texte: 'Exemple : ouverture du serveur dans 10 min.', alerte: this.annonce % 2 === 0 } : null,
+      decompte: this.fin ? { titre: 'Ouverture des portes', texte: 'Exemple du mode test.', fin: this.fin } : null
+    }
+  }
+  signaux(): Signal[] { return structuredClone(this.recus) }
+  signal(genre: Signal['genre']): void { const [titre, texte] = SIGNAUX[genre]; this.recus = [...this.recus.slice(-5), { id: -++this.n, genre, titre, texte }] }
+  annoncer(): void { this.annonce++ }
+  /** Quatre-vingts secondes, pour voir la dernière minute s'accélérer. Un second appel arrête. */
+  rebours(): void { this.fin = this.fin ? null : Date.now() + 80000 }
+  /** Un second appel rend l'état de départ. */
+  vie(etat: 'derniere-vie' | 'elimine'): void {
+    const p = this.personnage, deja = etat === 'elimine' ? p.elimine : p.vies === 1
+    this.personnage = { ...p, elimine: !deja && etat === 'elimine', vies: deja ? 2 : etat === 'elimine' ? 0 : 1 }
+  }
+  dossier(): Dossier {
+    const t = Math.floor(Date.now() / 1000), p = this.personnage
+    return { matricule: '7F3A0C', arrivee: t - 9 * 86400, boucles: [
+      { boucle: 1, debut: t - 9 * 86400, fin: t - 9 * 86400 + 7500, perdues: 0, issue: 'vecue' },
+      { boucle: 2, debut: t - 2 * 86400, fin: t - 2 * 86400 + 5400, perdues: p.elimine ? 3 : 3 - p.vies, issue: p.elimine ? 'finale' : 'blessee' }] }
   }
 
   amis(): Amis { return structuredClone(this.l) }

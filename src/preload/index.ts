@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { COMMANDES } from '../commun/types'
 
-const EVENEMENTS = ['progression', 'journal', 'plantage', 'miseAJour']
+const EVENEMENTS = ['progression', 'journal', 'plantage', 'miseAJour', 'avis', 'aller']
 const pont: Record<string, unknown> = {
   ecouter: (nom: string, f: (v: unknown) => void) => {
     if (!EVENEMENTS.includes(nom)) throw new Error('Évènement inconnu')

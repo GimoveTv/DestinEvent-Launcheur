@@ -19,5 +19,9 @@ export async function lireJson<T>(url: string, options: RequestInit = {}, delai 
   return await r.json() as T
 }
 
+/** Le site est injoignable ou en panne : on peut se servir d'une copie. */
+export class ErreurPanne extends ErreurJoueur {}
+export const estPanneSite = (e: unknown): boolean => e instanceof ErreurPanne || e instanceof SyntaxError || (e instanceof ErreurHttp && e.code >= 500) || estPanneReseau(e)
+
 export const estPanneReseau = (e: unknown): boolean =>
   e instanceof Error && (e instanceof TypeError || e.name === 'TimeoutError' || /fetch failed|ENOTFOUND|ECONN|EAI_AGAIN|ETIMEDOUT|network|endpoints_resolution/i.test(e.message))

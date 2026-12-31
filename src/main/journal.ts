@@ -1,12 +1,6 @@
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-
-/** Efface les jetons de session, pour que le joueur puisse coller ses logs sans risque. */
-export const masquer = (t: string): string => t
-  .replace(/eyJ[\w-]{10,}\.[\w-]+(\.[\w-]+)?/g, '<jeton masqué>')
-  .replace(/(--accessToken[ ,=]+)\S+/g, '$1<jeton masqué>')
-  .replace(/((?:access_?token|refresh_?token|identityToken)["']?\s*[:=]\s*["']?)[^\s"',}]+/gi, '$1<jeton masqué>')
-  .replace(/([A-Za-z]:\\Users\\)[^\\\s"]+/g, '$1<joueur>')
+import { masquer } from '../commun/masque'
 
 export class Journal {
   lignes: string[] = []

@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { copyFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises'
+import { constants, setPriority } from 'node:os'
 import { delimiter, join, normalize } from 'node:path'
 import type { Reglages } from '../../commun/types'
 import { ErreurJoueur, estPanneReseau, lireJson } from './reseau'
@@ -139,15 +140,18 @@ export class Minecraft {
       .map(a => a.replace(/\$\{(\w+)\}/g, (tout, k: string) => valeurs[k] ?? tout))
     return [
       `-Xmx${Math.round(r.ramGo * 1024)}M`, '-Xms1024M', '-XX:+UseG1GC', '-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstderr.encoding=UTF-8',
+      ...(r.logsDetailles ? ['-Dforge.logging.console.level=debug'] : []),
       ...deplier(i.vanilla.arguments.jvm), ...deplier(i.neoforge.arguments.jvm ?? []), i.neoforge.mainClass,
       ...deplier(i.vanilla.arguments.game), ...deplier(i.neoforge.arguments.game ?? []), ...(r.pleinEcran ? ['--fullscreen'] : [])
     ]
   }
 }
 
-export function lancer(java: string, args: string[], jeu: string, lire: (t: string) => void): ChildProcess {
+export function lancer(java: string, args: string[], jeu: string, lire: (t: string) => void, prioritaire = false): ChildProcess {
   // Détaché : fermer le launcher ne coupe pas la partie en cours.
   const p = spawn(java, args, { cwd: jeu, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  // Un cran au-dessus de la normale : le jeu passe avant le navigateur, sans gêner Windows.
+  if (prioritaire && p.pid) try { setPriority(p.pid, constants.priority.PRIORITY_ABOVE_NORMAL) } catch { /* sans importance */ }
   for (const f of [p.stdout, p.stderr]) {
     let reste = ''
     f.setEncoding('utf8').on('data', (b: string) => { const l = (reste + b).split('\n'); reste = l.pop()!; if (l.length) lire(l.join('\n')) }).on('end', () => { if (reste) lire(reste) })

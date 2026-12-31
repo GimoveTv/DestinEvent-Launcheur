@@ -13,6 +13,7 @@ Tout se règle dans [`config/launcher.config.json`](config/launcher.config.json)
 | `urls.manifestes` | Adresse de la liste des mods |
 | `urls.actus` | Actualités, écrites dans le panneau staff |
 | `urls.etat`, `urls.session` | État du serveur, boucle en cours et maintenance : l'annonce bloque le bouton Jouer, la fermeture totale remplace tout le launcher par le message du staff |
+| `discordApplication` | Identifiant de l'application Discord dont le nom s'affiche sur le profil des joueurs. Public |
 | `miseAJour` | Compte et dépôt GitHub pour la mise à jour automatique du launcher |
 
 Ce fichier part chez les joueurs : n'y mets jamais de mot de passe. Un `CLIENT_ID` est public, ce n'est pas un secret.
@@ -64,9 +65,11 @@ Exemples : [`exemples/manifest.json`](exemples/manifest.json) et [`exemples/news
 
 Ce que le launcher fait chez le joueur (`%APPDATA%\DestinEvent`) :
 
-- `mods/` : tout fichier absent de la liste est supprimé.
+- `mods/` : un ancien mod du pack est supprimé, un fichier ajouté par le joueur est déplacé dans `mods-ecartes/`.
 - `config/` : installé une fois, puis les choix du joueur sont gardés. Seule l'adresse du serveur est remise à jour.
-- Mondes, captures, options et packs personnels : jamais touchés.
+- Mondes, captures et packs personnels : jamais touchés. Dans `options.txt`, seuls le pack de l'événement et, si le joueur le demande, la distance de vue sont écrits ; sa valeur revient quand il coupe ce réglage.
+- Nettoyage à l'ouverture : logs du jeu de plus de 14 jours, rapports de plantage de plus de 30 jours (les cinq derniers restent), téléchargements interrompus. Après une mise à jour du pack, les anciens NeoForge.
+- Pack en avance : une nouvelle version est prise toute seule, à un moment tiré au sort, si le jeu est déjà installé.
 
 ## 4. L'installateur unique
 
@@ -102,11 +105,12 @@ Le dépôt doit rester public : c'est là que les launchers lisent les versions.
 - **Amis** : le joueur prouve son compte auprès de Mojang, comme pour entrer sur un serveur. Le site ne reçoit jamais son jeton Minecraft. Les messages sont effacés du site après 90 jours. Les skins des joueurs viennent directement de Mojang et restent une heure en mémoire.
 - **Accès Panel Staff** : coupé au départ (*Paramètres*, onglet *Affichage*). Il ouvre le panneau du site dans une fenêtre à part, qui ne peut aller nulle part ailleurs. Le mot de passe est vérifié par le site, jamais par le launcher.
 - **Mode test** : au même endroit, une fois l'accès activé. Un faux joueur et de faux amis (`services/demo.ts`) répondent à la place du compte, du site et du jeu, en mémoire seulement. Le statut du serveur et les actualités restent les vrais.
-- **Ordre de mise en ligne** : le site d'abord, le launcher ensuite. Depuis la version 0.0.6, il lit `/api`.
+- **Ordre de mise en ligne** : le site d'abord, le launcher ensuite. La version 0.0.10 a besoin des routes `/moi/dossier`, `/moi/signaux` et `/rapports`.
+- **Site en panne** : `services/copies.ts` rend les dernières réponses connues, avec leur empreinte. Un joueur déjà installé peut lancer le jeu.
 
 ## Organisation
 
-- `src/main/services/` : `auth` (Microsoft → Xbox → Minecraft), `synchro` (mods), `telechargement` (SHA-1, reprises), `java`, `minecraft` (NeoForge et lancement), `statut` (serveur et actus), `miseAJour` (le launcher lui-même), `amis` (amis et messages), `skins` (têtes et personnages), `temps` (temps de jeu, gardé dans `temps.json` sur le PC du joueur). `fenetrePanel.ts` ouvre le panneau staff.
+- `src/main/services/` : `auth` (Microsoft → Xbox → Minecraft), `synchro` (mods), `telechargement` (SHA-1, reprises), `java`, `minecraft` (NeoForge et lancement), `statut` (serveur et actus), `miseAJour` (le launcher lui-même), `amis` (amis et messages), `skins` (têtes et personnages), `temps` (temps de jeu, gardé dans `temps.json` sur le PC du joueur), `copies` (hors ligne), `veilleur` (notifications), `presence` (Discord), `diagnostic`, `captures`, `nettoyage`. `fenetrePanel.ts` ouvre le panneau staff.
 - `src/preload/` : la seule passerelle avec l'interface (`contextIsolation`, `sandbox`).
 - `src/renderer/` : l'interface. `ecrans/` contient une page par fichier, `composants/` ce qu'elles partagent.
 - `src/commun/legal.json` : conditions d'utilisation, confidentialité et mention de non-affiliation. Les textes sont affichés par la page `/legal/` du site, que *Paramètres → À propos* ouvre ; le launcher n'affiche lui-même que la non-affiliation. Après une modification, lance `npm run manifeste` : il recopie dans `launcher/web/commun/` ce que le site partage avec le launcher (textes, logo, polices, décor) et l'installateur dans `launcher/web/telecharger/`.

@@ -7,8 +7,8 @@ let ouverte: BrowserWindow | null = null
  * Panel staff du site, dans sa propre fenêtre : aucun accès au launcher, et une session en mémoire qui disparaît à la fermeture.
  * Le pseudo et le mot de passe sont vérifiés par le site ; le launcher ne les voit jamais.
  */
-export function fenetrePanel(site: string): void {
-  if (ouverte && !ouverte.isDestroyed()) { ouverte.show(); ouverte.focus(); return }
+export function fenetrePanel(site: string, cachee: boolean): void {
+  if (ouverte && !ouverte.isDestroyed()) { ouverte.setContentProtection(cachee); ouverte.show(); ouverte.focus(); return }
   const base = urlSure(`${site}/panel/`), partition = session.fromPartition(`panel-${Date.now()}`)
   partition.setPermissionRequestHandler((_w, _p, rep) => rep(false))
   partition.on('will-download', e => e.preventDefault())
@@ -16,6 +16,8 @@ export function fenetrePanel(site: string): void {
     width: 1240, height: 800, minWidth: 760, minHeight: 520, autoHideMenuBar: true, backgroundColor: '#0b0a12', title: 'Panel staff',
     webPreferences: { session: partition, contextIsolation: true, sandbox: true, nodeIntegration: false, devTools: false }
   })
+  // Mode streamer : la fenêtre reste noire dans OBS et sur les partages d'écran.
+  f.setContentProtection(cachee)
   const w = f.webContents, dedans = (u: string): boolean => u.startsWith(base)
   w.on('will-navigate', e => { if (!dedans(e.url)) e.preventDefault() })
   w.on('will-redirect', e => { if (!dedans(e.url)) e.preventDefault() })
@@ -27,4 +29,5 @@ export function fenetrePanel(site: string): void {
   f.on('closed', () => { ouverte = null })
   w.loadURL(base).catch(() => {})
 }
+export const cacherPanel = (cachee: boolean): void => { if (ouverte && !ouverte.isDestroyed()) ouverte.setContentProtection(cachee) }
 export const fermerPanel = (): void => { if (ouverte && !ouverte.isDestroyed()) ouverte.close() }

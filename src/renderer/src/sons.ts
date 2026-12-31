@@ -59,6 +59,44 @@ class Sons {
     o.start(t); o.stop(t + 0.9)
   }
 
+  /** Horloge du compte à rebours. « urgence » : de 0 à 1 pendant la dernière minute. */
+  tic(urgence: number): void {
+    const c = this.ctx
+    if (!this.actif || !c) return
+    const t = c.currentTime, haut = this.pair = !this.pair
+    const o = new OscillatorNode(c, { type: 'square', frequency: (haut ? 1900 : 1500) + urgence * 500 }), g = new GainNode(c, { gain: 0 }), f = new BiquadFilterNode(c, { type: 'bandpass', frequency: 2100, Q: 5 })
+    g.gain.setValueAtTime(0.1 + urgence * 0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045)
+    o.connect(f).connect(g).connect(this.sortie!)
+    o.start(t); o.stop(t + 0.06)
+  }
+  private pair = false
+
+  /** Deux coups sourds, à peine audibles. */
+  coeur(): void {
+    const c = this.ctx
+    if (!this.actif || !c) return
+    for (const [d, force] of [[0, 0.26], [0.2, 0.17]] as const) {
+      const t = c.currentTime + d, o = new OscillatorNode(c, { type: 'sine', frequency: 62 }), g = new GainNode(c, { gain: 0 })
+      g.gain.setTargetAtTime(force, t, 0.012); g.gain.setTargetAtTime(0, t + 0.05, 0.05)
+      o.frequency.setValueAtTime(62, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.18)
+      o.connect(g).connect(this.sortie!)
+      o.start(t); o.stop(t + 0.45)
+    }
+  }
+
+  /** Une radio mal réglée. */
+  gresiller(secondes: number): void {
+    const c = this.ctx
+    if (!this.actif || !c) return
+    const b = c.createBuffer(1, Math.ceil(c.sampleRate * secondes), c.sampleRate), d = b.getChannelData(0)
+    let force = 0.5
+    for (let i = 0; i < d.length; i++) { if (i % 1800 === 0) force = 0.25 + Math.random() * 0.75; d[i] = (Math.random() * 2 - 1) * force }
+    const t = c.currentTime, s = new AudioBufferSourceNode(c, { buffer: b }), f = new BiquadFilterNode(c, { type: 'bandpass', frequency: 1700, Q: 0.8 }), g = new GainNode(c, { gain: 0 })
+    g.gain.setTargetAtTime(0.09, t, 0.05); g.gain.setTargetAtTime(0, t + Math.max(0.1, secondes - 0.3), 0.08)
+    s.connect(f).connect(g).connect(this.sortie!)
+    s.start(t)
+  }
+
   /** Le collier qui se referme : bouton « Jouer ». */
   claquer(): void {
     if (!this.actif || !this.ctx || !this.collier) return

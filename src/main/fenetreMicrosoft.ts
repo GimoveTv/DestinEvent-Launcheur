@@ -5,7 +5,7 @@ import { ErreurJoueur } from './services/reseau'
  * Ouvre la page Microsoft dans une fenêtre à part et renvoie l'adresse de retour (qui contient le code).
  * La fenêtre n'a aucun accès au launcher, et sa session en mémoire disparaît avec elle.
  */
-export function fenetreMicrosoft(parent: BrowserWindow | null, url: string, retour: string, signal: AbortSignal): Promise<string> {
+export function fenetreMicrosoft(parent: BrowserWindow | null, url: string, retour: string, signal: AbortSignal, cachee = false): Promise<string> {
   return new Promise((oui, non) => {
     const partition = session.fromPartition(`connexion-${Date.now()}`)
     partition.setPermissionRequestHandler((_w, _p, rep) => rep(false))
@@ -13,6 +13,7 @@ export function fenetreMicrosoft(parent: BrowserWindow | null, url: string, reto
       width: 520, height: 680, parent: parent ?? undefined, autoHideMenuBar: true, backgroundColor: '#ffffff', title: 'Connexion Microsoft',
       webPreferences: { session: partition, contextIsolation: true, sandbox: true, nodeIntegration: false, devTools: false }
     })
+    f.setContentProtection(cachee) // mode streamer : invisible en direct
     const w = f.webContents
     let fini = false
     const finir = (suite: () => void): void => { if (fini) return; fini = true; signal.removeEventListener('abort', annuler); suite(); if (!f.isDestroyed()) f.destroy() }

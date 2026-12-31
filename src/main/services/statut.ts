@@ -1,7 +1,7 @@
 import { resolveSrv } from 'node:dns/promises'
 import { connect } from 'node:net'
 import type { Config } from '../config'
-import type { Actu, Fermeture, Statut } from '../../commun/types'
+import type { Actu, Fermeture, Regie, Statut } from '../../commun/types'
 import { lireJson, urlSure } from './reseau'
 
 const varint = (n: number): Buffer => { const o: number[] = []; n >>>= 0; do { const b = n & 127; n >>>= 7; o.push(n ? b | 128 : b) } while (n); return Buffer.from(o) }
@@ -58,7 +58,22 @@ export function lireFermeture(o: unknown): Fermeture | null {
   try { if (e.liens?.discord) discord = urlSure(String(e.liens.discord)) } catch { /* lien douteux : ignoré */ }
   return { titre: sansHtml(e.fermeture.titre).slice(0, 80) || 'Maintenance', texte: sansHtml(e.fermeture.texte).slice(0, 2000) || 'DestinEvent est en maintenance.', discord }
 }
-export const recupererFermeture = async (c: Config): Promise<Fermeture | null> => c.urls.etat ? lireFermeture(await lireJson(c.urls.etat, { cache: 'no-store' }, 8000)) : null
+/** Maintenance, annonce et compte à rebours. « recu » : l'heure de ce PC au moment où le site a répondu. */
+export function lireRegie(o: unknown, recu = Date.now()): Regie {
+  const e = o as { heure?: unknown; diffusion?: { id?: unknown; texte?: unknown; ton?: unknown } | null; decompte?: { titre?: unknown; texte?: unknown; fin?: unknown } | null } | null
+  const texte = sansHtml(e?.diffusion?.texte).slice(0, 200), heure = Number(e?.heure), fin = Number(e?.decompte?.fin)
+  return {
+    fermeture: lireFermeture(o),
+    diffusion: texte ? { id: String(e!.diffusion!.id ?? texte), texte, alerte: e!.diffusion!.ton === 'alerte' } : null,
+    // L'heure du site fait foi : un PC mal réglé voit quand même la bonne seconde.
+    decompte: e?.decompte && heure > 0 && fin > 0 ? { titre: sansHtml(e.decompte.titre).slice(0, 60) || 'Ouverture des portes', texte: sansHtml(e.decompte.texte).slice(0, 200), fin: Math.round(recu + (fin - heure) * 1000) } : null
+  }
+}
+export async function recupererRegie(c: Config): Promise<Regie> {
+  if (!c.urls.etat) return { fermeture: null, diffusion: null, decompte: null }
+  const t0 = Date.now(), o = await lireJson(c.urls.etat, { cache: 'no-store' }, 8000)
+  return lireRegie(o, (t0 + Date.now()) / 2)
+}
 
 export async function lireStatut(c: Config): Promise<Statut> {
   const lire = (url: string): Promise<EtatDistant | null> => url ? lireJson<EtatDistant>(url, { cache: 'no-store' }, 8000).catch(() => null) : Promise.resolve(null)

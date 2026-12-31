@@ -4,8 +4,9 @@ import { Personnage, useSkin } from '../composants/Skin'
 import { duree } from '../format'
 import { appeler } from '../pont'
 import type { EtatAmis } from './Amis'
+import { Dossier } from './Dossier'
 
-interface Props { profil: Profil; amis: EtatAmis; anime: boolean; occupe: boolean; versAmis(): void; surDeconnexion(): void }
+interface Props { profil: Profil; perso: MonPersonnage | null; amis: EtatAmis; anime: boolean; occupe: boolean; versAmis(): void; surDeconnexion(): void }
 
 /** Heures de jeu, et ce que la ville pense de toi. */
 const RANGS: [heures: number, nom: string][] = [[0, 'De passage'], [1, 'Une chambre en ville'], [5, 'Une tête connue'], [20, 'Une adresse à Val-Cendre'], [50, 'Une âme de Val-Cendre']]
@@ -13,10 +14,10 @@ const SKIN = 'https://www.minecraft.net/msaprofile/mygames/editskin'
 
 const Tuile = ({ nom, valeur, detail }: { nom: string; valeur: string; detail?: string | undefined }): React.JSX.Element => <div className="tuile"><h3>{nom}</h3><strong>{valeur}</strong>{detail && <p>{detail}</p>}</div>
 
-export function Joueur({ profil, amis, anime, occupe, versAmis, surDeconnexion }: Props): React.JSX.Element {
+export function Joueur({ profil, perso, amis, anime, occupe, versAmis, surDeconnexion }: Props): React.JSX.Element {
   const skin = useSkin(profil.uuid)
   const [temps, setTemps] = useState<TempsJeu | null>(null)
-  const [perso, setPerso] = useState<MonPersonnage | null>(null)
+  const [vue, setVue] = useState<'profil' | 'dossier'>('profil')
   useEffect(() => {
     let vivant = true
     const lire = (): void => { void appeler(window.destin.temps(profil.uuid)).then(t => { if (vivant) setTemps(t) }).catch(() => {}) }
@@ -24,11 +25,6 @@ export function Joueur({ profil, amis, anime, occupe, versAmis, surDeconnexion }
     const h = setInterval(lire, 30000)
     return () => { vivant = false; clearInterval(h) }
   }, [profil.uuid, occupe])
-  useEffect(() => {
-    let vivant = true
-    void appeler(window.destin.personnage()).then(p => { if (vivant) setPerso(p) }).catch(() => {})
-    return () => { vivant = false }
-  }, [profil.uuid])
 
   const t = temps ?? { total: 0, parties: 0, longue: 0, derniere: null, semaine: [0, 0, 0, 0, 0, 0, 0] }
   const n = RANGS.findLastIndex(([h]) => t.total >= h * 3600), [de, rang] = RANGS[n]!, suivant = RANGS[n + 1]
@@ -40,7 +36,9 @@ export function Joueur({ profil, amis, anime, occupe, versAmis, surDeconnexion }
       <div className="espace-moi">
         <Personnage skin={skin} anime={anime} nom={profil.pseudo} />
         <div className="bilan defile">
-          <header><h2>{profil.pseudo}</h2><p>{rang}</p></header>
+          <header><h2>{profil.pseudo}</h2><p>{rang}</p>
+            <div className="onglets vues"><button aria-pressed={vue === 'profil'} onClick={() => setVue('profil')}>Profil</button><button aria-pressed={vue === 'dossier'} onClick={() => setVue('dossier')}>Dossier RP</button></div></header>
+          {vue === 'dossier' ? <Dossier profil={profil} perso={perso} /> : <>
           <div className="tuiles">
             <Tuile nom="Temps de jeu" valeur={duree(t.total)} detail="au total, sur ce PC" />
             <button className="tuile" onClick={versAmis}><h3>Amis</h3><strong>{liste ? liste.length : '…'}</strong><p>{!liste ? 'Voir la page Amis' : presents ? `${presents} en ligne` : 'personne en ligne'}</p></button>
@@ -63,6 +61,7 @@ export function Joueur({ profil, amis, anime, occupe, versAmis, surDeconnexion }
               <p>{suivant ? `encore ${duree(suivant[0] * 3600 - t.total)} de jeu` : 'La ville te connaît par cœur.'}</p>
             </section>
           </div>
+          </>}
           <div className="boutons">
             <button className="plein" onClick={() => void window.destin.ouvrirLien(SKIN)}>Changer de skin</button>
             <button disabled={occupe} onClick={surDeconnexion}>Se déconnecter</button>

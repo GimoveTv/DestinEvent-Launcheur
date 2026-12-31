@@ -26,7 +26,14 @@ export function assainir(x: Partial<Reglages> | null | undefined, m: Machine): R
     sons: r.sons !== false,
     volume: Math.round(borne(r.volume, 0, 100, 60)),
     animations: r.animations !== false,
-    accesStaff: r.accesStaff === true
+    accesStaff: r.accesStaff === true,
+    streamer: r.streamer === true,
+    notifications: r.notifications !== false,
+    discord: r.discord !== false,
+    rappel: r.rappel !== false,
+    avance: r.avance !== false,
+    distance: r.distance === 0 ? 0 : Math.round(borne(r.distance, 2, 32, 0)),
+    logsDetailles: r.logsDetailles === true
   }
 }
 

@@ -6,9 +6,11 @@ import { appeler, message } from '../pont'
 import { Fiche, type Quidam } from './Fiche'
 
 export type EtatAmis = Liste | { panne: string } | null
-interface Props { amis: EtatAmis; anime: boolean; relire(): Promise<void>; modifier(f: (a: Liste) => Liste): void }
+interface Props { amis: EtatAmis; anime: boolean; streamer: boolean; relire(): Promise<void>; modifier(f: (a: Liste) => Liste): void }
 
 const PRESENCES = { 'en-jeu': 'En jeu', 'en-ligne': 'Dans le launcher', 'hors-ligne': 'Hors ligne' } as const
+/** Un clic, et l'ami reçoit une notification s'il a le launcher ouvert. */
+const APPELS = ['On se retrouve au bus', 'Rejoins-moi', 'J\'arrive']
 const RANG = { 'en-jeu': 0, 'en-ligne': 1, 'hors-ligne': 2 } as const
 const quand = (s: number): string => {
   const d = new Date(s * 1000), h = d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
@@ -30,7 +32,7 @@ function Personne({ qui, ouvrir }: { qui: Quidam; ouvrir(q: Quidam): void }): Re
   return <button className="personne" title={`Voir le profil de ${qui.pseudo}`} onClick={() => ouvrir(qui)}><span className={`medaillon est-${qui.presence ?? 'inconnu'}`}><Frimousse uuid={qui.uuid} /></span><span><strong>{qui.pseudo}</strong><small>{etatDe(qui)}</small></span></button>
 }
 
-export function Amis({ amis, anime, relire, modifier }: Props): React.JSX.Element {
+export function Amis({ amis, anime, streamer, relire, modifier }: Props): React.JSX.Element {
   const [onglet, setOnglet] = useState<'amis' | 'demandes'>(() => amis && 'amis' in amis && amis.recues.length ? 'demandes' : 'amis')
   const [choisi, setChoisi] = useState<string | null>(null)
   const [fiche, setFiche] = useState<Quidam | null>(null)
@@ -78,28 +80,29 @@ export function Amis({ amis, anime, relire, modifier }: Props): React.JSX.Elemen
             </>}
           </div>
         </div>
-        {ami ? <Conversation key={ami.uuid} ami={ami} agir={agir} relire={relire} ouvrir={ouvrir} /> : <div className="conversation"><p className="vide">Clique sur la bulle d'un ami pour lui écrire, ou sur sa tête pour voir son profil.</p></div>}
+        {ami ? <Conversation key={ami.uuid} ami={ami} streamer={streamer} agir={agir} relire={relire} ouvrir={ouvrir} /> : <div className="conversation"><p className="vide">Clique sur la bulle d'un ami pour lui écrire, ou sur sa tête pour voir son profil.</p></div>}
       </div>
       {qui && <Fiche qui={qui} amis={amis} anime={anime} info={info} etat={qui.presence === 'hors-ligne' && qui.vu ? `Hors ligne, vu ${quand(qui.vu)}` : etatDe(qui)} agir={agir} ajouter={ajouter} ecrire={u => { setOnglet('amis'); setChoisi(u); setFiche(null) }} fermer={() => { setFiche(null); setInfo('') }} />}
     </main>
   )
 }
 
-function Conversation({ ami, agir, relire, ouvrir }: { ami: Ami; agir(a: Ami, g: Geste, dit?: string): void; relire(): Promise<void>; ouvrir(q: Quidam): void }): React.JSX.Element {
+function Conversation({ ami, streamer, agir, relire, ouvrir }: { ami: Ami; streamer: boolean; agir(a: Ami, g: Geste, dit?: string): void; relire(): Promise<void>; ouvrir(q: Quidam): void }): React.JSX.Element {
   const [fil, setFil] = useState<MessageAmi[] | null>(null)
   const [texte, setTexte] = useState('')
   const [erreur, setErreur] = useState('')
   const [envoi, setEnvoi] = useState(false)
+  const [montre, setMontre] = useState(false), cache = streamer && !montre
   const [sur, setSur] = useState<Geste | null>(null)
   const bas = useRef<HTMLDivElement>(null)
   const lire = useCallback(async () => { try { setFil(await appeler(window.destin.messages(ami.uuid))); setErreur('') } catch (e) { setErreur(message(e)) } }, [ami.uuid])
   useEffect(() => { void lire().then(relire); const h = setInterval(() => void lire(), 5000); return () => clearInterval(h) }, [lire, relire])
   const dernier = fil?.at(-1)?.id
   useEffect(() => { bas.current?.scrollIntoView() }, [dernier])
-  const envoyer = async (): Promise<void> => {
-    if (!texte.trim() || envoi) return
+  const envoyer = async (dit = texte): Promise<void> => {
+    if (!dit.trim() || envoi) return
     setEnvoi(true)
-    try { const m = await appeler(window.destin.envoyerMessage(ami.uuid, texte)); setFil(f => [...(f ?? []).filter(x => x.id !== m.id), m]); setTexte(''); setErreur('') } catch (e) { setErreur(message(e)) } finally { setEnvoi(false) }
+    try { const m = await appeler(window.destin.envoyerMessage(ami.uuid, dit)); setFil(f => [...(f ?? []).filter(x => x.id !== m.id), m]); if (dit === texte) setTexte(''); setErreur('') } catch (e) { setErreur(message(e)) } finally { setEnvoi(false) }
   }
   const geste = (g: Geste, nom: string, dit: string): React.JSX.Element => <button className="lien" onBlur={() => setSur(null)} onClick={() => { if (sur === g) agir(ami, g, dit); else setSur(g) }}>{sur === g ? 'Confirmer ?' : nom}</button>
   const vu = fil?.findLast(m => m.moi && m.lu)?.id
@@ -107,10 +110,11 @@ function Conversation({ ami, agir, relire, ouvrir }: { ami: Ami; agir(a: Ami, g:
     <div className="conversation">
       <header><Personne qui={ami} ouvrir={ouvrir} />{geste('retirer', 'Retirer', `${ami.pseudo} n'est plus dans tes amis.`)}{geste('bloquer', 'Bloquer', `${ami.pseudo} est bloqué.`)}</header>
       <div className="fil-messages defile" tabIndex={0} aria-live="polite">
-        {fil === null ? <p className="vide">{erreur ? '' : 'Chargement…'}</p> : fil.length === 0 ? <p className="vide">Aucun message.</p> : fil.map(m => <div key={m.id} className={m.moi ? 'message moi' : 'message'}>{!m.moi && <Frimousse uuid={ami.uuid} />}<p>{m.texte}</p><small>{quand(m.date)}{m.id === vu ? ' · lu' : ''}</small></div>)}
+        {cache ? <div className="vide"><p>Mode streamer : tes messages sont cachés.</p><button onClick={() => setMontre(true)}>Afficher quand même</button></div> : fil === null ? <p className="vide">{erreur ? '' : 'Chargement…'}</p> : fil.length === 0 ? <p className="vide">Aucun message.</p> : fil.map(m => <div key={m.id} className={m.moi ? 'message moi' : 'message'}>{!m.moi && <Frimousse uuid={ami.uuid} />}<p>{m.texte}</p><small>{quand(m.date)}{m.id === vu ? ' · lu' : ''}</small></div>)}
         <div ref={bas} />
       </div>
       {erreur && <p className="aide" role="alert">{erreur}</p>}
+      <div className="appels" role="group" aria-label={`Prévenir ${ami.pseudo}`}>{APPELS.map(a => <button key={a} disabled={envoi} onClick={() => void envoyer(a)}>{a}</button>)}</div>
       <form onSubmit={e => { e.preventDefault(); void envoyer() }}><input aria-label={`Message pour ${ami.pseudo}`} placeholder="Écrire un message" maxLength={500} value={texte} onChange={e => setTexte(e.target.value)} autoFocus /><button className="plein" disabled={!texte.trim() || envoi}>Envoyer</button></form>
     </div>
   )

@@ -5,7 +5,7 @@ import { createServer as serveurTcp, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { masquer } from '../src/main/journal'
+import { masquer } from '../src/commun/masque'
 import { assainir, machine } from '../src/main/reglages'
 import { expliquer, lireRetour, uuidTest, versMinecraft } from '../src/main/services/auth'
 import { autorise } from '../src/main/services/minecraft'
@@ -82,7 +82,7 @@ it('synchronise : retire les mods inconnus, garde les choix du joueur', async ()
   writeFileSync(join(jeu, 'config', 'destinevent-client.toml'), toml.replace('false', 'true'))
   const f = (chemin: string): object => ({ chemin, url: `${base}/bon`, sha1: sha('contenu'), taille: 7 })
   const m = lireManifeste({ version: '2', fichiers: [f('mods/a.jar'), f('resourcepacks/H.zip'), f('config/destinevent-client.toml')], packsActifs: ['H.zip'] }, base, defaut)
-  const sync = (x = m): Promise<void> => synchroniser(x, jeu, join(d, 'cache'), nouveau(), () => {}, { 'config/destinevent-client.toml': { adresse_serveur: '"1.2.3.4:5"' } })
+  const sync = (x = m): Promise<string[]> => synchroniser(x, jeu, join(d, 'cache'), nouveau(), () => {}, { 'config/destinevent-client.toml': { adresse_serveur: '"1.2.3.4:5"' } })
   await sync()
   expect(existsSync(join(jeu, 'mods', 'triche.jar'))).toBe(false); expect(existsSync(join(jeu, 'mods', 'a.jar'))).toBe(true)
   expect(existsSync(join(jeu, 'resourcepacks', 'perso.zip'))).toBe(true); expect(existsSync(join(jeu, 'saves', 'monde'))).toBe(true)
