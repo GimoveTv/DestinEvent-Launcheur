@@ -44,6 +44,9 @@ export class Skins {
     return entree.skin
   }
 
+  /** Le joueur vient de changer de skin : Mojang met du temps à le montrer, on garde le nouveau. */
+  poser(uuid: string, s: Skin): void { this.connus.set(uuid.replaceAll('-', '').toLowerCase(), { fin: this.maintenant() + DUREE, skin: Promise.resolve(s) }) }
+
   /** Quatre demandes à la fois au plus : Mojang limite les rafales. */
   private async tour<T>(f: () => Promise<T>): Promise<T> {
     if (this.actifs >= ENSEMBLE) await new Promise<void>(ok => this.file.push(ok))

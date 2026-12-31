@@ -4,7 +4,7 @@ import type { ActionEssai } from '../../../commun/types'
 const SITUATIONS: [titre: string, actions: [ActionEssai, string][]][] = [
   ['Amis', [['demande', 'Demande d\'ami'], ['message', 'Message']]],
   ['Joueur', [['derniere-vie', 'Dernière vie'], ['elimine', 'Éliminé']]],
-  ['Staff', [['maintenance', 'Maintenance'], ['rebours', 'Compte à rebours'], ['annonce', 'Annonce']]],
+  ['Staff', [['maintenance', 'Maintenance'], ['rebours', 'Compte à rebours'], ['annonce', 'Annonce'], ['reponse', 'Réponse à un ticket']]],
   ['Signaux', [['glitch', 'Interférence'], ['radio', 'Radio'], ['avis', 'Avis de recherche'], ['code', 'Message codé']]],
   ['Pannes', [['erreur', 'Plantage du jeu'], ['panne', 'Site injoignable']]]
 ]

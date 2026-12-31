@@ -181,6 +181,22 @@ export class Auth {
     return this.session.compte
   }
 
+  /** Envoie le skin à Mojang avec la session de jeu. Le jeton ne part que chez Mojang. */
+  async changerSkin(png: Buffer, fin: boolean, demander: typeof fetch = fetch): Promise<Profil> {
+    const c = await this.compte()
+    if (c.test) throw new ErreurJoueur('Un compte de test n\'a pas de skin chez Mojang.')
+    const f = new FormData()
+    f.set('variant', fin ? 'slim' : 'classic')
+    f.set('file', new Blob([new Uint8Array(png)], { type: 'image/png' }), 'skin.png')
+    const r = await demander('https://api.minecraftservices.com/minecraft/profile/skins', { method: 'POST', headers: { Authorization: `Bearer ${c.jeton}` }, body: f, redirect: 'error', signal: AbortSignal.timeout(20000) })
+    if (r.status === 429) throw new ErreurJoueur('Mojang demande de patienter un peu avant de changer encore de skin.')
+    if (!r.ok) throw new ErreurJoueur(`Mojang a refusé ce skin (réponse ${r.status}). Réessaie plus tard.`)
+    const s = this.session
+    if (!s) throw new ErreurJoueur('Connecte-toi avant de changer de skin.')
+    s.profil = { ...s.profil, skin: `data:image/png;base64,${png.toString('base64')}` }
+    return s.profil
+  }
+
   async deconnecter(): Promise<void> {
     this.session = null
     if (this.compteMs && this.msal) await this.msal.getTokenCache().removeAccount(this.compteMs).catch(() => {})

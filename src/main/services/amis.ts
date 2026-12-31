@@ -1,4 +1,4 @@
-import { GENRES_SIGNAL, GESTES, type Amis, type Dossier, type Geste, type MessageAmi, type MonPersonnage, type Signal, type Signalement } from '../../commun/types'
+import { CATEGORIES, GENRES_SIGNAL, GESTES, type Amis, type Dossier, type FilTicket, type Geste, type MessageAmi, type MonPersonnage, type Signal, type Signalement, type Ticket } from '../../commun/types'
 import type { Compte } from './minecraft'
 import { ErreurJoueur, ErreurPanne, estPanneReseau, urlSure } from './reseau'
 
@@ -10,7 +10,11 @@ interface Options {
   essai: boolean
   demander?: typeof fetch
 }
+/** Ce qui accompagne un ticket, déjà nettoyé. Une image est en base64. */
+export interface Envoi { logs?: string; logs_nom?: string; image?: { nom: string; contenu: string } }
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+
+const numero = (id: unknown): number => { if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 1) throw new ErreurJoueur('Ticket introuvable.'); return id }
 
 /**
  * Amis et messages. Le site nous reconnaît comme un serveur Minecraft reconnaît un joueur : il donne un défi, on l'annonce à Mojang.
@@ -41,10 +45,23 @@ export class Communaute {
     if (texte.length < 5) throw new ErreurJoueur('Décris ce qui s\'est passé, en quelques mots.')
     await this.appeler('POST', '/rapports', { genre: s.genre, cible: String(s.cible ?? ''), texte: texte.slice(0, 1000), version })
   }
-  async envoyerLogs(texte: string, version: string): Promise<void> {
-    if (!texte.trim()) throw new ErreurJoueur('Les logs sont vides.')
-    await this.appeler('POST', '/rapports', { genre: 'logs', texte, version }, 30000)
+  async tickets(): Promise<Ticket[]> { const l = await this.appeler<Ticket[]>('GET', '/tickets'); return Array.isArray(l) ? l : [] }
+  ticket(id: number): Promise<FilTicket> { return this.appeler('GET', `/tickets/${numero(id)}`) }
+  async ouvrirTicket(categorie: string, titre: string, texte: string, joint: Envoi, version: string): Promise<number> {
+    const t = titre.trim(), d = texte.trim()
+    if (categorie !== 'logs') {
+      if (!Object.hasOwn(CATEGORIES, categorie)) throw new ErreurJoueur('Choisis une catégorie.')
+      if ([...t].length < 3) throw new ErreurJoueur('Donne un titre à ton ticket.')
+      if ([...d].length < 5) throw new ErreurJoueur('Décris ton problème, en quelques mots.')
+    } else if (!joint.logs?.trim()) throw new ErreurJoueur('Les logs sont vides.')
+    return Number((await this.appeler<{ id: number }>('POST', '/tickets', { categorie, titre: t, texte: d, version, ...joint }, 30000)).id)
   }
+  async relancerTicket(id: number, texte: string, joint: Envoi): Promise<void> {
+    const t = texte.trim()
+    if (!t && !joint.logs && !joint.image) throw new ErreurJoueur('Le message est vide.')
+    await this.appeler('POST', `/tickets/${numero(id)}`, { texte: t, ...joint }, 30000)
+  }
+  async fermerTicket(id: number): Promise<void> { await this.appeler('POST', `/tickets/${numero(id)}/fermer`, {}) }
   amis(): Promise<Amis> { return this.appeler('GET', '/amis') }
   async ajouter(pseudo: string): Promise<'ami' | 'demande'> {
     if (!/^\w{3,16}$/.test(pseudo)) throw new ErreurJoueur('Un pseudo Minecraft fait 3 à 16 lettres, chiffres ou tirets bas.')

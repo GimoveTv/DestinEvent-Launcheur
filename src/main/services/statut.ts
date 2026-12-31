@@ -48,7 +48,7 @@ export async function ping(hote: string, port: number, delai = 5000): Promise<Re
 interface EtatDistant { maintenance?: boolean; maintenance_message?: string; boucle?: unknown; phase?: unknown }
 const sansHtml = (t: unknown): string => String(t ?? '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '').trim()
 
-export const lireDirect = async (c: Config): Promise<string> => String((await lireJson<{ n?: unknown }>(`${c.urls.site}/direct.json`, { cache: 'no-store' }, 5000)).n ?? '')
+export const lireDirect = async (c: Config): Promise<{ n: string; t: string }> => { const o = await lireJson<{ n?: unknown; t?: unknown }>(`${c.urls.site}/direct.json`, { cache: 'no-store' }, 5000); return { n: String(o.n ?? ''), t: String(o.t ?? '') } }
 
 /** Rien si le launcher est ouvert. Une panne du site lève une erreur : elle ne ferme ni ne rouvre le launcher. */
 export function lireFermeture(o: unknown): Fermeture | null {

@@ -1,4 +1,6 @@
 /** Types partagés entre le processus principal, le preload et l'interface. */
+import type { Usage } from './usages'
+
 export interface Profil { pseudo: string; uuid: string; skin: string | null; test: boolean }
 
 /** Skin d'un joueur : « fin » pour les bras de trois pixels, « ancien » pour une image de 64 × 32. */
@@ -21,12 +23,29 @@ export interface Signal { id: number; genre: (typeof GENRES_SIGNAL)[number]; tit
 export interface BoucleVecue { boucle: number; debut: number; fin: number; perdues: number; issue: 'vecue' | 'blessee' | 'finale' }
 export interface Dossier { matricule: string; arrivee: number | null; boucles: BoucleVecue[] }
 
-export type Page = 'accueil' | 'joueur' | 'amis' | 'actus' | 'captures' | 'journal' | 'parametres'
+export type Page = 'accueil' | 'joueur' | 'amis' | 'support' | 'actus' | 'captures' | 'journal' | 'parametres'
 export interface Capture { nom: string; date: number; taille: number }
 /** Le pack installé face à celui du site. « octets » : ce qu'il reste à télécharger. */
 export interface EtatJeu { version: string; installe: boolean; pret: boolean; octets: number; packActif: boolean }
 export interface Integrite { version: string; total: number; abimes: { chemin: string; raison: 'absent' | 'modifié' }[]; enTrop: string[]; /** Fichiers de Minecraft, Java ou NeoForge à reprendre. */ base: number }
 export interface Point { nom: string; valeur: string; etat: 'vert' | 'orange' | 'rouge'; conseil: string }
+/** Un ticket ouvert avec le staff. Un envoi de logs en est un aussi, de catégorie « logs ». */
+export const CATEGORIES = { bug: 'Bug ou crash', jeu: 'Problème en jeu', rp: 'Question RP', autre: 'Autre' } as const
+export type Categorie = keyof typeof CATEGORIES
+export type StatutTicket = 'ouvert' | 'attente' | 'repondu' | 'ferme'
+export interface Ticket { id: number; categorie: Categorie | 'logs'; titre: string; statut: StatutTicket; cree: number; maj: number; nonLus: number }
+export interface MessageTicket { id: number; staff: boolean; auteur: string; texte: string; date: number; pieces: { genre: 'logs' | 'image'; nom: string; taille: number }[] }
+export interface FilTicket extends Ticket { messages: MessageTicket[] }
+/** « piece » : le chemin d'une image ou d'un fichier texte de ce PC, lu et nettoyé avant l'envoi. */
+export interface Joint { logs: boolean; piece: string | null }
+export interface NouveauTicket extends Joint { categorie: Categorie; titre: string; texte: string }
+
+/** L'explorateur de fichiers du launcher. */
+export interface Entree { nom: string; chemin: string; dossier: boolean; taille: number; date: number }
+export interface Lieu { nom: string; chemin: string }
+export interface Vue { chemin: string; fil: Lieu[]; entrees: Entree[]; coupe: boolean }
+export interface Apercu { image: string; largeur: number; hauteur: number }
+
 export interface Signalement { genre: 'bug' | 'comportement'; cible: string; texte: string }
 
 /** Temps passé en jeu sur ce PC, en secondes. « semaine » : les sept derniers jours, aujourd'hui en dernier. */
@@ -96,7 +115,7 @@ export const GESTES = ['accepter', 'retirer', 'bloquer', 'debloquer'] as const
 export type Geste = (typeof GESTES)[number]
 
 /** Mode test : entrer, quitter, ou provoquer une situation. */
-export type ActionEssai = 'entrer' | 'quitter' | 'demande' | 'message' | 'maintenance' | 'erreur' | 'derniere-vie' | 'elimine' | 'rebours' | 'annonce' | 'panne' | Signal['genre']
+export type ActionEssai = 'entrer' | 'quitter' | 'demande' | 'message' | 'maintenance' | 'erreur' | 'derniere-vie' | 'elimine' | 'rebours' | 'annonce' | 'panne' | 'reponse' | Signal['genre']
 
 export type Resultat<T> = { ok: true; valeur: T } | { ok: false; erreur: string }
 
@@ -112,8 +131,8 @@ export interface Commandes {
   regie(): Regie
   signaux(): Signal[]
   staff(): boolean
-  /** Change à chaque modification faite dans le panneau staff. */
-  direct(): string
+  /** « n » change à chaque modification du panneau staff, « t » quand un ticket bouge. */
+  direct(): { n: string; t: string }
   temps(uuid: string): TempsJeu
   personnage(): MonPersonnage | null
   dossier(): Dossier | null
@@ -127,14 +146,28 @@ export interface Commandes {
   copierCapture(nom: string): void
   montrerCaptures(nom: string | null): void
   signaler(s: Signalement): void
-  envoyerJournal(): void
+  /** Rend le numéro du ticket créé. */
+  envoyerJournal(plantage: boolean): number
+  tickets(): Ticket[]
+  /** Lire un ticket le marque comme lu. */
+  ticket(id: number): FilTicket
+  ouvrirTicket(t: NouveauTicket): number
+  relancerTicket(id: number, texte: string, joint: Joint): void
+  fermerTicket(id: number): void
+  raccourcis(usage: Usage): Lieu[]
+  explorer(usage: Usage, chemin: string): Vue
+  apercu(chemin: string): Apercu | null
+  /** Sélecteur de Windows, quand l'explorateur intégré ne peut pas lire un dossier. */
+  choisirAutrement(usage: Usage): string | null
+  exporterReglages(dossier: string): string
+  importerReglages(fichier: string): Reglages
+  changerSkin(fichier: string, fin: boolean): Profil
   actus(): Actu[]
   jouer(): void
   annuler(): void
   reparer(): void
   viderCache(): number
   ouvrirDossier(): void
-  choisirJava(): string | null
   enregistrerReglages(r: Reglages): Reglages
   copierJournal(): void
   ouvrirLien(url: string): void
@@ -152,7 +185,7 @@ export interface Commandes {
   fenetre(action: 'reduire' | 'agrandir' | 'fermer'): void
 }
 export type NomCommande = keyof Commandes
-export const COMMANDES: NomCommande[] = ['demarrage', 'connexion', 'annulerConnexion', 'essai', 'deconnexion', 'statut', 'regie', 'signaux', 'staff', 'direct', 'temps', 'personnage', 'dossier', 'etatJeu', 'precharger', 'controler', 'diagnostic', 'captures', 'imageCapture', 'copierCapture', 'montrerCaptures', 'signaler', 'envoyerJournal', 'actus', 'jouer', 'annuler', 'reparer', 'viderCache', 'ouvrirDossier', 'choisirJava', 'enregistrerReglages', 'copierJournal', 'ouvrirLien', 'miseAJour', 'chercherMiseAJour', 'installerMiseAJour', 'reporterMiseAJour', 'amis', 'skin', 'ajouterAmi', 'agirAmi', 'messages', 'envoyerMessage', 'ouvrirPanel', 'fenetre']
+export const COMMANDES: NomCommande[] = ['demarrage', 'connexion', 'annulerConnexion', 'essai', 'deconnexion', 'statut', 'regie', 'signaux', 'staff', 'direct', 'temps', 'personnage', 'dossier', 'etatJeu', 'precharger', 'controler', 'diagnostic', 'captures', 'imageCapture', 'copierCapture', 'montrerCaptures', 'signaler', 'envoyerJournal', 'tickets', 'ticket', 'ouvrirTicket', 'relancerTicket', 'fermerTicket', 'raccourcis', 'explorer', 'apercu', 'choisirAutrement', 'exporterReglages', 'importerReglages', 'changerSkin', 'actus', 'jouer', 'annuler', 'reparer', 'viderCache', 'ouvrirDossier', 'enregistrerReglages', 'copierJournal', 'ouvrirLien', 'miseAJour', 'chercherMiseAJour', 'installerMiseAJour', 'reporterMiseAJour', 'amis', 'skin', 'ajouterAmi', 'agirAmi', 'messages', 'envoyerMessage', 'ouvrirPanel', 'fenetre']
 
 export interface Evenements { progression: Progression; journal: string[]; plantage: string; miseAJour: MiseAJour; avis: string; aller: Page }
 

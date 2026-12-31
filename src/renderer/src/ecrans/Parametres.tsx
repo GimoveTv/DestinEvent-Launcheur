@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react'
 import { pourLeDirect } from '../../../commun/masque'
 import { PRESETS, presetActif, valeursPreset, type Preset } from '../../../commun/presets'
 import type { Integrite, Machine, MiseAJour, Reglages } from '../../../commun/types'
+import type { Usage } from '../../../commun/usages'
+import { Explorateur } from '../composants/Explorateur'
 import { appeler, message } from '../pont'
 import { APropos } from './APropos'
 import { MonPc } from './MonPc'
 
-interface Props { reglages: Reglages; machine: Machine; maj: MiseAJour; version: string; site: string; occupe: boolean; essai: boolean; essayer(): void; surChange(r: Reglages): Promise<void>; surErreur(t: string): void }
+interface Props { reglages: Reglages; machine: Machine; maj: MiseAJour; version: string; site: string; occupe: boolean; essai: boolean; essayer(): void; surChange(r: Reglages): Promise<void>; surImport(r: Reglages): void; surErreur(t: string): void }
 
 const TAILLES: [number, number][] = [[1280, 720], [1600, 900], [1920, 1080], [2560, 1440]]
 const ONGLETS = ['Performances', 'Affichage', 'Lancement', 'Ambiance', 'Alertes et Discord', 'Mon PC', 'Fichiers', 'À propos'] as const
@@ -15,17 +17,23 @@ function Bascule({ nom, aide, active, changer }: { nom: string; aide: string; ac
   return <label className="bascule large"><span>{nom}<small>{aide}</small></span><input type="checkbox" checked={active} onChange={e => changer(e.target.checked)} /><i /></label>
 }
 
-export function Parametres({ reglages: r, machine: m, maj, version, site, occupe, essai, essayer, surChange, surErreur }: Props): React.JSX.Element {
+export function Parametres({ reglages: r, machine: m, maj, version, site, occupe, essai, essayer, surChange, surImport, surErreur }: Props): React.JSX.Element {
   const [onglet, setOnglet] = useState<(typeof ONGLETS)[number]>('Performances')
   const [ram, setRam] = useState(r.ramGo)
   const [volume, setVolume] = useState(r.volume)
   useEffect(() => setVolume(r.volume), [r.volume]) // réglé aussi depuis la barre de titre
-  const [info, setInfo] = useState('')
+  const [info, setInfo] = useState(''), [parcourir, setParcourir] = useState<Usage | null>(null)
   const [controle, setControle] = useState<Integrite | null | 'cours'>(null), preset = presetActif(r, m)
   useEffect(() => setRam(r.ramGo), [r.ramGo])
   const controler = (): void => { setControle('cours'); void faire(async () => { try { const i = await appeler(window.destin.controler()); setControle(i); return i ? '' : 'Le jeu n\'est pas encore installé.' } catch (e) { setControle(null); throw e } }) }
   const changer = (x: Partial<Reglages>): void => { void surChange({ ...r, ...x }).catch(e => surErreur(message(e))) }
   const faire = async (f: () => Promise<string>): Promise<void> => { try { setInfo(await f()) } catch (e) { setInfo(message(e)) } }
+  const choisi = (chemin: string): void => void faire(async () => {
+    if (parcourir === 'java') { await surChange({ ...r, java: chemin }); return 'Java choisi.' }
+    if (parcourir === 'dossier') return `Réglages exportés dans « ${await appeler(window.destin.exporterReglages(chemin))} ».`
+    surImport(await appeler(window.destin.importerReglages(chemin)))
+    return 'Réglages importés.'
+  })
   const taille = `${r.largeur}x${r.hauteur}`
   const conseil = ram < 3 ? 'Trop peu : le jeu risque de saccader.' : ram > m.ramConseilleeGo + 2 ? 'Plus que nécessaire : garde de la place pour Windows et le vocal.' : ram === m.ramConseilleeGo ? 'Valeur conseillée pour ton PC.' : `Conseillé pour ton PC : ${m.ramConseilleeGo} Go.`
   const place = (v: number): string => `${(v - m.ramMinGo) / (m.ramMaxGo - m.ramMinGo) * 100}%`
@@ -90,8 +98,13 @@ export function Parametres({ reglages: r, machine: m, maj, version, site, occupe
             <h4>Java 21</h4>
             <p className="chemin">{(r.streamer ? pourLeDirect(r.java) : r.java) || 'Fourni et mis à jour par le launcher'}</p>
             <div className="boutons">
-              <button onClick={() => void faire(async () => { const j = await appeler(window.destin.choisirJava()); if (j) await surChange({ ...r, java: j }); return '' })}>Choisir un autre Java</button>
+              <button onClick={() => setParcourir('java')}>Choisir un autre Java</button>
               {r.java && <button onClick={() => changer({ java: '' })}>Revenir au Java fourni</button>}
+            </div>
+            <h4>Réglages du launcher</h4>
+            <div className="boutons">
+              <button onClick={() => setParcourir('dossier')}>Exporter mes réglages</button>
+              <button onClick={() => setParcourir('reglages')}>Importer des réglages</button>
             </div>
             <h4>Fichiers du jeu</h4>
             <div className="boutons">
@@ -110,6 +123,7 @@ export function Parametres({ reglages: r, machine: m, maj, version, site, occupe
           {onglet === 'À propos' && <APropos version={version} site={site} maj={maj} occupe={occupe} surErreur={surErreur} />}
         </section>
       </div>
+      {parcourir && <Explorateur usage={parcourir} streamer={r.streamer} choisir={choisi} fermer={() => setParcourir(null)} />}
     </main>
   )
 }

@@ -1,4 +1,5 @@
-import { BrowserWindow, session, shell } from 'electron'
+import { session, shell, type BrowserWindow } from 'electron'
+import { fenetreSecondaire } from './fenetreSecondaire'
 import { urlSure } from './services/reseau'
 
 let ouverte: BrowserWindow | null = null
@@ -12,19 +13,17 @@ export function fenetrePanel(site: string, cachee: boolean): void {
   const base = urlSure(`${site}/panel/`), partition = session.fromPartition(`panel-${Date.now()}`)
   partition.setPermissionRequestHandler((_w, _p, rep) => rep(false))
   partition.on('will-download', e => e.preventDefault())
-  const f = ouverte = new BrowserWindow({
-    width: 1240, height: 800, minWidth: 760, minHeight: 520, autoHideMenuBar: true, backgroundColor: '#0b0a12', title: 'Panel staff',
-    webPreferences: { session: partition, contextIsolation: true, sandbox: true, nodeIntegration: false, devTools: false }
-  })
+  const { fenetre: f, page: w } = fenetreSecondaire({ titre: 'Panel staff', largeur: 1240, hauteur: 800, min: [760, 520], session: partition, fond: '#0d0c0e' })
+  ouverte = f
   // Mode streamer : la fenêtre reste noire dans OBS et sur les partages d'écran.
   f.setContentProtection(cachee)
-  const w = f.webContents, dedans = (u: string): boolean => u.startsWith(base)
+  const dedans = (u: string): boolean => u.startsWith(base)
   w.on('will-navigate', e => { if (!dedans(e.url)) e.preventDefault() })
   w.on('will-redirect', e => { if (!dedans(e.url)) e.preventDefault() })
   // Les liens des candidatures (chaînes Twitch…) s'ouvrent dans le navigateur.
   w.setWindowOpenHandler(({ url }) => { if (url.startsWith('https://')) void shell.openExternal(url); return { action: 'deny' } })
   w.on('did-fail-load', (_e, code, _t, _u, principal) => {
-    if (principal && code !== -3) void w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<body style="background:#0b0a12;color:#edeae0;font:16px sans-serif;padding:40px">Le site ne répond pas. Fermez cette fenêtre et réessayez.'))
+    if (principal && code !== -3) void w.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent('<body style="background:#0d0c0e;color:#d3d6da;font:16px sans-serif;padding:40px">Le site ne répond pas. Fermez cette fenêtre et réessayez.'))
   })
   f.on('closed', () => { ouverte = null })
   w.loadURL(base).catch(() => {})

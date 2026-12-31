@@ -19,7 +19,7 @@ export async function sansFauxChapeau(image: string): Promise<string> {
 
 /** Derniers skins reçus : une liste qui se redessine ne clignote pas. Le processus principal décide quand redemander. */
 const vus = new Map<string, Skin>()
-export function useSkin(uuid: string): Skin | null {
+export function useSkin(uuid: string, version?: string | null): Skin | null {
   const [skin, setSkin] = useState(vus.get(uuid) ?? null)
   useEffect(() => {
     let vivant = true, essais = 0, h = 0
@@ -31,7 +31,7 @@ export function useSkin(uuid: string): Skin | null {
     })
     lire()
     return () => { vivant = false; clearTimeout(h) }
-  }, [uuid])
+  }, [uuid, version])
   return skin
 }
 

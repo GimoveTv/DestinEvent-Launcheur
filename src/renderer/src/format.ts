@@ -17,3 +17,5 @@ export function etatLauncher(m: MiseAJour): string {
     case 'installation': return `Installation de la version ${m.version}`
   }
 }
+/** « 48 Ko », « 1,2 Mo ». */
+export const poids = (o: number): string => o >= 1e6 ? `${(o / 1e6).toFixed(1).replace('.', ',')} Mo` : `${Math.max(1, Math.round(o / 1e3))} Ko`

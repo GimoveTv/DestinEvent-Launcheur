@@ -1,4 +1,4 @@
-import type { Amis, Page, Regie, Statut } from '../../commun/types'
+import type { Amis, Page, Regie, Statut, Ticket } from '../../commun/types'
 
 interface Options {
   /** Vrai si le joueur ne regarde pas le launcher et accepte les notifications. */
@@ -11,12 +11,19 @@ interface Options {
 /** Compare chaque réponse à la précédente et prévient de ce qui est nouveau. La première ne sert que de repère. */
 export class Veilleur {
   private amisVus: { recues: Set<string>; nonLus: Map<string, number> } | null = null
+  private reponses: Map<number, number> | null = null
   private ouvert: boolean | null = null
   private annonce: string | null | undefined
   constructor(private o: Options) {}
 
   /** Autre compte, ou plus de compte. */
-  oublier(): void { this.amisVus = null }
+  oublier(): void { this.amisVus = null; this.reponses = null }
+  tickets(l: Ticket[]): void {
+    const avant = this.reponses
+    this.reponses = new Map(l.map(t => [t.id, t.nonLus]))
+    if (!avant || !this.o.utile()) return
+    for (const t of l.filter(x => x.nonLus > (avant.get(x.id) ?? 0)).slice(0, 3)) this.o.montrer('Réponse du staff', this.o.discret() ? 'Le staff a répondu à un de tes tickets.' : `Ticket n° ${t.id} : ${t.titre}`, 'support')
+  }
   amis(l: Amis): void {
     const avant = this.amisVus
     this.amisVus = { recues: new Set(l.recues.map(a => a.uuid)), nonLus: new Map(l.amis.map(a => [a.uuid, a.nonLus])) }

@@ -1,29 +1,31 @@
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, ipcMain, nativeImage, Notification, safeStorage, session, shell } from 'electron'
 import electronUpdater from 'electron-updater'
 import { mkdirSync } from 'node:fs'
-import { rm, stat, readdir, unlink } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readdir, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises'
+import { basename, join } from 'node:path'
 import { pourLeStaff } from '../commun/masque'
 import { presetActif } from '../commun/presets'
-import type { Amis, Commandes, EtatJeu, Evenements, Integrite, MonPersonnage, NomCommande, Progression, Regie, Statut } from '../commun/types'
+import type { Amis, Commandes, EtatJeu, Evenements, Integrite, Joint, MonPersonnage, NomCommande, Progression, Regie, Reglages, Statut, Ticket } from '../commun/types'
+import { USAGES } from '../commun/usages'
 import { chargerConfig } from './config'
 import { fenetreMicrosoft } from './fenetreMicrosoft'
 import { cacherPanel, fenetrePanel, fermerPanel } from './fenetrePanel'
 import { Journal } from './journal'
 import { ReglagesFichier } from './reglages'
-import { Communaute } from './services/amis'
+import { Communaute, type Envoi } from './services/amis'
 import { Auth, expliquer } from './services/auth'
 import { cheminCapture, listerCaptures } from './services/captures'
 import { Copies } from './services/copies'
 import { Demo } from './services/demo'
 import { diagnostiquer } from './services/diagnostic'
+import { cheminLocal, explorer, lireTexte, raccourcis, verifier } from './services/explorateur'
 import { assurerJava } from './services/java'
 import { lancer, Minecraft, rapportPlantage } from './services/minecraft'
 import { MiseAJourLauncher } from './services/miseAJour'
 import { nettoyer, retirerAnciens } from './services/nettoyage'
 import { PresenceDiscord } from './services/presence'
 import { ErreurJoueur, ErreurPanne, urlSure } from './services/reseau'
-import { Skins } from './services/skins'
+import { lireImage, Skins } from './services/skins'
 import { lireDirect, lireStatut, ping, recupererActus, recupererRegie } from './services/statut'
 import { appliquerDistance, comparer, controler, recupererManifeste, synchroniser } from './services/synchro'
 import { Temps } from './services/temps'
@@ -90,12 +92,36 @@ function demarrer(): void {
     const absents = <T extends { presence?: unknown }>(l: T[]): T[] => l.map(a => ({ ...a, presence: 'hors-ligne' }))
     return { amis: absents(valeur.amis), recues: absents(valeur.recues), envoyees: absents(valeur.envoyees), bloques: absents(valeur.bloques), recents: valeur.recents }
   }
+  const lireTickets = async (): Promise<Ticket[]> => {
+    const uuid = auth.profil?.uuid ?? '', { valeur, date } = await copies.lire(`perso-${uuid}-tickets`, () => communaute.tickets())
+    if (!date && auth.profil?.uuid === uuid) veilleur.tickets(valeur)
+    return valeur
+  }
+  /** Prépare ce qui part avec un ticket. Une image est refaite en JPEG, sans ses informations cachées ; un texte est nettoyé comme les logs. */
+  const joindre = async (j: Joint | undefined): Promise<Envoi> => {
+    const envoi: Envoi = {}, textes: [nom: string, lignes: string[]][] = j?.logs ? [['launcher.log', journal.lignes]] : []
+    if (j?.piece) {
+      const c = await verifier('piece', j.piece), nom = basename(c)
+      if (/\.(png|jpe?g)$/i.test(nom)) {
+        const i = nativeImage.createFromPath(c), { width, height } = i.getSize()
+        if (i.isEmpty()) throw new ErreurJoueur('Cette image est illisible.')
+        const e = width >= height ? { width: 1280 } : { height: 1280 }, r = Math.max(width, height) > 1280 ? i.resize({ ...e, quality: 'good' }) : i, b = r.toJPEG(82)
+        envoi.image = { nom: nom.replace(/\.\w+$/, '.jpg').slice(-80), contenu: (b.length > 1.1e6 ? r.toJPEG(50) : b).toString('base64') }
+      } else textes.push([nom, (await lireTexte(c)).split(/\r?\n/)])
+    }
+    if (textes.length) {
+      const part = Math.floor(190_000 / textes.length)
+      envoi.logs = textes.map(([n, l]) => (textes.length > 1 ? `=== ${n} ===\n` : '') + pourLeStaff(l, part - 200)).join('\n\n')
+      envoi.logs_nom = textes.map(([n]) => n).join(' et ').slice(-80)
+    }
+    return envoi
+  }
   const lireLeStatut = async (): Promise<Statut> => { const s = await lireStatut(config); veilleur.statut(s); return s }
   const lireRegie = async (): Promise<Regie> => { const r = await recupererRegie(config); veilleur.regie(r); return r }
   // Une fenêtre réduite ralentit ses minuteurs : le processus principal prend le relais.
   setInterval(() => {
     if (partie || demo || !auth.profil || !reglages.valeur.notifications || !absent() || Date.now() - vus < 25000) return
-    void lireAmis().catch(() => {}); void lireLeStatut().catch(() => {}); void lireRegie().catch(() => {})
+    void lireAmis().catch(() => {}); void lireTickets().catch(() => {}); void lireLeStatut().catch(() => {}); void lireRegie().catch(() => {})
   }, 30000)
 
   // Profil Discord : le numéro de la boucle, jamais la salle ni la phase.
@@ -217,10 +243,18 @@ function demarrer(): void {
       if (rapport) noter(rapport)
       if (fenetre && !fenetre.isDestroyed()) fenetre.show()
       maj.jeuFerme()
-      if (erreur || code !== 0 || rapport) emettre('plantage', erreur ? `Minecraft n'a pas pu démarrer : ${erreur.message}` : "Minecraft s'est arrêté à cause d'une erreur. Copie les logs et envoie-les au staff.")
+      if (erreur || code !== 0 || rapport) emettre('plantage', erreur ? `Minecraft n'a pas pu démarrer : ${erreur.message}` : "Minecraft s'est arrêté à cause d'une erreur. Envoie tes logs au staff pour qu'il regarde.")
     }
     p.on('error', e => void finir(null, e)).on('exit', c => void finir(c))
     noter(`Minecraft lancé (processus ${p.pid ?? '?'})`)
+  }
+
+  const appliquerReglages = (r: Partial<Reglages>): Reglages => {
+    const v = reglages.enregistrer(r)
+    if (!v.accesStaff) fermerPanel()
+    cacherPanel(v.streamer)
+    montrerPresence()
+    return v
   }
 
   const commandes: { [K in NomCommande]: (...a: Parameters<Commandes[K]>) => ReturnType<Commandes[K]> | Promise<ReturnType<Commandes[K]>> } = {
@@ -258,7 +292,8 @@ function demarrer(): void {
       else if (action === 'annonce') demo.annoncer()
       else if (action === 'panne') demo.panne = !demo.panne
       else if (action === 'glitch' || action === 'radio' || action === 'avis' || action === 'code') demo.signal(action)
-      else if (action === 'erreur') { noter('Mode test : faux plantage, le jeu va bien'); emettre('plantage', "Minecraft s'est arrêté à cause d'une erreur. Copie les logs et envoie-les au staff.") }
+      else if (action === 'erreur') { noter('Mode test : faux plantage, le jeu va bien'); emettre('plantage', "Minecraft s'est arrêté à cause d'une erreur. Envoie tes logs au staff pour qu'il regarde.") }
+      else if (action === 'reponse') demo.repondreStaff()
       return demo.profil
     },
     async deconnexion() { if (demo) { quitterDemo(); return } await communaute.quitter(); await auth.deconnecter(); veilleur.oublier(); boucle = 0; spectateur = false; montrerPresence(); await copies.oublier('perso-') },
@@ -300,7 +335,65 @@ function demarrer(): void {
       await shell.openPath(join(jeu, 'screenshots'))
     },
     signaler: async s => { if (!demo) await communaute.signaler(s, app.getVersion()) },
-    envoyerJournal: async () => { if (!demo) { await communaute.envoyerLogs(pourLeStaff(journal.lignes), app.getVersion()); noter('Logs envoyés au staff') } },
+    async envoyerJournal(plantage) {
+      const titre = plantage === true ? 'Plantage du jeu' : 'Logs du launcher', joint = { logs: true, piece: null }
+      if (demo) return demo.ouvrirTicket('logs', titre, '', joint)
+      const id = await communaute.ouvrirTicket('logs', titre, '', await joindre(joint), app.getVersion())
+      noter(`Logs envoyés au staff (ticket n° ${id})`)
+      return id
+    },
+    tickets: () => demo ? demo.tickets() : lireTickets(),
+    ticket: id => demo ? demo.ticket(id) : communaute.ticket(id),
+    async ouvrirTicket(t) {
+      const titre = String(t?.titre ?? ''), texte = String(t?.texte ?? ''), joint = await joindre(t)
+      return demo ? demo.ouvrirTicket(t.categorie, titre, texte, t) : communaute.ouvrirTicket(String(t?.categorie), titre, texte, joint, app.getVersion())
+    },
+    async relancerTicket(id, texte, j) { const joint = await joindre(j); return demo ? demo.relancerTicket(id, String(texte), j) : communaute.relancerTicket(id, String(texte), joint) },
+    fermerTicket: id => demo ? demo.fermerTicket(id) : communaute.fermerTicket(id),
+    raccourcis: usage => {
+      for (const n of ['saves', 'screenshots', 'logs']) mkdirSync(join(jeu, n), { recursive: true })
+      return raccourcis(jeu, [{ nom: 'Documents', chemin: app.getPath('documents') }, { nom: 'Téléchargements', chemin: app.getPath('downloads') }, { nom: 'Bureau', chemin: app.getPath('desktop') }], usage)
+    },
+    explorer,
+    async apercu(chemin) {
+      const c = cheminLocal(chemin)
+      if (!/\.(png|jpe?g)$/i.test(c)) return null
+      const i = nativeImage.createFromPath(await verifier('piece', c)), { width, height } = i.getSize()
+      if (i.isEmpty()) return null
+      // Un skin garde ses pixels ; une grande image est réduite.
+      const image = Math.max(width, height) <= 128 ? i.toDataURL() : `data:image/jpeg;base64,${i.resize({ ...(width >= height ? { width: 360 } : { height: 360 }), quality: 'good' }).toJPEG(80).toString('base64')}`
+      return { image, largeur: width, hauteur: height }
+    },
+    async choisirAutrement(usage) {
+      if (!fenetre || !Object.hasOwn(USAGES, usage)) return null
+      const { titre, extensions } = USAGES[usage], r = await dialog.showOpenDialog(fenetre, { title: titre, properties: [usage === 'dossier' ? 'openDirectory' : 'openFile'], ...(extensions.length ? { filters: [{ name: titre, extensions: [...extensions] }] } : {}) })
+      return r.filePaths[0] ? verifier(usage, r.filePaths[0]) : null
+    },
+    async exporterReglages(dossier) {
+      const d = await verifier('dossier', dossier)
+      // Le chemin de Java contient le nom Windows, et l'accès staff ne se partage pas.
+      const { java: _j, accesStaff: _a, ...reste } = reglages.valeur
+      for (let i = 1; i < 100; i++) {
+        const nom = `DestinEvent-reglages${i > 1 ? `-${i}` : ''}.json`
+        try { await writeFile(join(d, nom), JSON.stringify(reste, null, 2), { flag: 'wx' }); return nom }
+        catch (e) { if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw new ErreurJoueur('Impossible d\'écrire dans ce dossier.') }
+      }
+      throw new ErreurJoueur('Ce dossier contient déjà trop de copies.')
+    },
+    async importerReglages(fichier) {
+      const lu = await readFile(await verifier('reglages', fichier, 100_000), 'utf8').then(t => JSON.parse(t) as unknown, () => null).catch(() => null)
+      if (!lu || typeof lu !== 'object' || !('ramGo' in lu)) throw new ErreurJoueur('Ce fichier ne contient pas de réglages du launcher.')
+      return appliquerReglages({ ...(lu as Partial<Reglages>), java: reglages.valeur.java, accesStaff: reglages.valeur.accesStaff })
+    },
+    async changerSkin(fichier, fin) {
+      const png = await readFile(await verifier('skin', fichier, 100_000)), s = lireImage(png, fin === true)
+      if (!s) throw new ErreurJoueur('Un skin est une image PNG de 64 × 64 pixels.')
+      if (demo) return demo.changerSkin(s)
+      const p = await auth.changerSkin(png, fin === true)
+      skins.poser(p.uuid, s)
+      noter('Skin changé chez Mojang')
+      return p
+    },
     actus: async () => (await copies.lire('actus', () => recupererActus(config))).valeur,
     jouer: () => demo ? jouerPourVoir(demo) : preparer(true, false),
     annuler: () => travail?.abort(),
@@ -320,19 +413,9 @@ function demarrer(): void {
       return octets
     },
     ouvrirDossier: async () => { await shell.openPath(jeu) },
-    async choisirJava() {
-      const r = await dialog.showOpenDialog(fenetre!, { title: 'Choisir java.exe (Java 21)', properties: ['openFile'], filters: [{ name: 'Java', extensions: ['exe'] }] })
-      const f = r.filePaths[0] ?? null
-      if (f && !/[\\/]javaw?\.exe$/i.test(f)) throw new ErreurJoueur('Choisis le fichier java.exe ou javaw.exe.')
-      return f
-    },
-    enregistrerReglages(r) {
-      if (r?.java && !/[\\/]javaw?\.exe$/i.test(r.java)) throw new ErreurJoueur('Le chemin Java doit finir par java.exe ou javaw.exe.')
-      const v = reglages.enregistrer(r)
-      if (!v.accesStaff) fermerPanel()
-      cacherPanel(v.streamer)
-      montrerPresence()
-      return v
+    async enregistrerReglages(r) {
+      if (r?.java && r.java !== reglages.valeur.java) await verifier('java', r.java, Infinity)
+      return appliquerReglages(r)
     },
     copierJournal: () => clipboard.writeText(journal.lignes.join('\n')),
     ouvrirLien: url => shell.openExternal(urlSure(String(url))),
@@ -359,7 +442,7 @@ function demarrer(): void {
     // Seule notre page, dans son cadre principal, peut donner des ordres.
     if (e.sender !== fenetre?.webContents || e.senderFrame !== fenetre.webContents.mainFrame) return { ok: false, erreur: 'Refusé' }
     try { return { ok: true, valeur: await (f as (...x: unknown[]) => unknown)(...a) } }
-    catch (x) { const erreur = expliquer(x); if (!['amis', 'messages', 'regie', 'signaux', 'staff', 'direct', 'personnage', 'dossier', 'etatJeu', 'actus', 'signaler'].includes(nom)) noter(`${nom} : ${erreur}`); return { ok: false, erreur } }
+    catch (x) { const erreur = expliquer(x); if (!['amis', 'messages', 'regie', 'signaux', 'staff', 'direct', 'personnage', 'dossier', 'etatJeu', 'actus', 'signaler', 'tickets', 'ticket', 'ouvrirTicket', 'relancerTicket', 'fermerTicket', 'raccourcis', 'explorer', 'apercu', 'changerSkin'].includes(nom)) noter(`${nom} : ${erreur}`); return { ok: false, erreur } }
   })
 
   ouvrirFenetre()
@@ -367,7 +450,7 @@ function demarrer(): void {
 
 function ouvrirFenetre(): void {
   fenetre = new BrowserWindow({
-    width: 1180, height: 720, minWidth: 980, minHeight: 620, frame: false, show: false, backgroundColor: '#0c0710', title: 'DestinEvent',
+    width: 1180, height: 720, minWidth: 980, minHeight: 620, frame: false, show: false, backgroundColor: '#0a090b', title: 'DestinEvent',
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, devTools: dev }
   })
   const w = fenetre.webContents

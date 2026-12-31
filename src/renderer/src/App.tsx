@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import logo from '../assets/logo.png'
 import { pourLeDirect } from '../../commun/masque'
+import { Support, type EtatTickets } from './ecrans/Support'
 import type { ActionEssai, Amis as ListeAmis, Demarrage, MiseAJour, MonPersonnage, Page, Profil, Progression, Regie, Reglages, Signal, Statut } from '../../commun/types'
 import { Essai } from './composants/Essai'
 import { Icone } from './composants/Icone'
@@ -26,7 +27,7 @@ import { sons } from './sons'
 
 const REPOS: Progression = { etape: 'repos', libelle: '', detail: '', part: null, vitesse: 0 }
 const MENTION = 'Destin Event — un événement Minecraft live entre fans. Projet non affilié à Netflix ni aux ayants droit de la série.'
-const PAGES = { accueil: 'Accueil', joueur: 'Espace joueur', amis: 'Amis', actus: 'Actualités', captures: 'Captures', journal: 'Logs', parametres: 'Paramètres' } as const satisfies Record<Page, string>
+const PAGES = { accueil: 'Accueil', joueur: 'Espace joueur', amis: 'Amis', support: 'Support', actus: 'Actualités', captures: 'Captures', journal: 'Logs', parametres: 'Paramètres' } as const satisfies Record<Page, string>
 const RIEN: Regie = { fermeture: null, diffusion: null, decompte: null }
 /** Petite mémoire de cette fenêtre : signaux déjà vus, annonce déjà fermée. */
 const memoire = (cle: string): string => { try { return localStorage.getItem(cle) ?? '' } catch { return '' } }
@@ -46,6 +47,8 @@ export function App(): React.JSX.Element {
   const [actus, setActus] = useState<Nouvelles>(null)
   const [amis, setAmis] = useState<EtatAmis>(null)
   const [avis, setAvis] = useState('')
+  // Après un plantage, la bannière propose d'envoyer les logs, puis mène au ticket.
+  const [plantage, setPlantage] = useState<null | 'propose' | 'envoi' | number>(null)
 
   const demarrer = useCallback(async () => {
     setDepart(null); setErreur(null)
@@ -58,7 +61,7 @@ export function App(): React.JSX.Element {
     const fins = [
       window.destin.ecouter('progression', setProgression),
       window.destin.ecouter('journal', l => setJournal(j => [...j, ...l].slice(-3000))),
-      window.destin.ecouter('plantage', t => { setErreur(t); setPage('journal') }),
+      window.destin.ecouter('plantage', t => { setErreur(t); setPlantage('propose'); setPage('journal') }),
       window.destin.ecouter('miseAJour', setMaj),
       window.destin.ecouter('avis', setAvis),
       window.destin.ecouter('aller', p => { setPage(p); setCredits(false) })
@@ -72,11 +75,11 @@ export function App(): React.JSX.Element {
   const [essai, setEssai] = useState(false), [simules, setSimules] = useState<ReadonlySet<ActionEssai>>(new Set()), [tic, setTic] = useState(0)
 
   // Temps réel : ce signal change dès que le staff modifie quelque chose. Rien n'est demandé pendant une partie.
-  const [signal, setSignal] = useState(''), demarre = !!depart, joue = progression.etape === 'en-jeu'
+  const [signal, setSignal] = useState(''), [signalT, setSignalT] = useState(''), demarre = !!depart, joue = progression.etape === 'en-jeu'
   useEffect(() => {
     if (!demarre || joue) return
     let vivant = true, encours = false
-    const lire = (): void => { if (encours) return; encours = true; void appeler(window.destin.direct()).then(n => { if (vivant && n) setSignal(n) }).catch(() => {}).finally(() => { encours = false }) }
+    const lire = (): void => { if (encours) return; encours = true; void appeler(window.destin.direct()).then(d => { if (!vivant) return; if (d.n) setSignal(d.n); if (d.t) setSignalT(d.t) }).catch(() => {}).finally(() => { encours = false }) }
     lire()
     const h = setInterval(lire, 3000)
     return () => { vivant = false; clearInterval(h) }
@@ -138,6 +141,22 @@ export function App(): React.JSX.Element {
   const demandes = amis && 'amis' in amis ? amis.recues.length : 0, nonLus = amis && 'amis' in amis ? amis.amis.reduce((n, a) => n + a.nonLus, 0) : 0, attente = demandes + nonLus
   const detail = [demandes && `${demandes} demande${demandes > 1 ? 's' : ''} d'ami`, nonLus && `${nonLus} message${nonLus > 1 ? 's' : ''}`].filter(Boolean).join(', ')
 
+  // Tickets : relus dès que le staff répond, et toutes les minutes au cas où.
+  const [tickets, setTickets] = useState<EtatTickets>(null), [ticketOuvert, setTicketOuvert] = useState<number | null>(null), tourT = useRef(0)
+  const lireTickets = useCallback(async () => {
+    const n = ++tourT.current, l = await appeler(window.destin.tickets()).catch(e => ({ panne: message(e) }))
+    if (n === tourT.current) setTickets(avant => Array.isArray(l) || !Array.isArray(avant) ? l : avant)
+  }, [])
+  useEffect(() => { setTickets(null); setTicketOuvert(null); setPlantage(null) }, [compte])
+  useEffect(() => {
+    if (!connecte) return
+    void lireTickets()
+    const h = setInterval(() => void lireTickets(), essai ? 2000 : 60000)
+    return () => { clearInterval(h); tourT.current++ }
+  }, [connecte, compte, essai, signalT, lireTickets])
+  const reponses = Array.isArray(tickets) ? tickets.reduce((n, t) => n + t.nonLus, 0) : 0
+  const pastilles: Partial<Record<Page, [n: number, detail: string]>> = { amis: [attente, detail], support: [reponses, `${reponses} réponse${reponses > 1 ? 's' : ''} du staff`] }
+
   // Vies et boucle : l'ambiance du launcher en dépend.
   const [perso, setPerso] = useState<MonPersonnage | null>(null), [credits, setCredits] = useState(false)
   useEffect(() => {
@@ -198,7 +217,7 @@ export function App(): React.JSX.Element {
         return n
       })
       if (a === 'rebours') setPage('accueil')
-      if (a === 'demande' || a === 'message') await lireAmis(); else if (a !== 'erreur') setTic(n => n + 1)
+      if (a === 'demande' || a === 'message') await lireAmis(); else if (a === 'reponse') await lireTickets(); else if (a !== 'erreur') setTic(n => n + 1)
     } catch (e) { setErreur(message(e)) }
   }
   const deconnecter = (): void => { if (essai) { void essayer('quitter'); return } void appeler(window.destin.deconnexion()).then(() => { setDepart(d => d && { ...d, avertissement: null }); setProfil(null); setPage('accueil') }).catch(e => setErreur(message(e))) }
@@ -207,6 +226,9 @@ export function App(): React.JSX.Element {
   // Une partie ou une installation en cours n'est pas coupée.
   const ferme = pret && fermeture && !occupe && !(passe && (staff || !profil)), dedans = pret && profil && !ferme
   const aller = (p: Page): void => { setPage(p); setCredits(false) }
+  const suivre = (id: number): void => { setTicketOuvert(id); aller('support'); void lireTickets() }
+  const fermerErreur = (): void => { setErreur(null); setPlantage(null) }
+  const envoyerPlantage = (): void => { setPlantage('envoi'); void appeler(window.destin.envoyerJournal(true)).then(setPlantage).catch(e => { setPlantage('propose'); setErreur(message(e)) }) }
   const ouvrirPanel = (): void => { void appeler(window.destin.ouvrirPanel()).catch(e => setErreur(message(e))) }
   return (
     <div className={`app ${anime ? 'anime' : 'fige'} ${dedans ? 'dedans' : 'porte'} ${page === 'accueil' && !credits ? '' : 'lecture'} ${dedans && elimine ? 'perdu' : dedans && sursis ? 'en-sursis' : ''}`}>
@@ -215,7 +237,7 @@ export function App(): React.JSX.Element {
 
       {dedans && <nav className="rail" aria-label="Pages">
         <img src={logo} alt="" />
-        {(Object.keys(PAGES) as Page[]).map(p => <button key={p} aria-current={page === p && !credits ? 'page' : undefined} aria-label={PAGES[p]} onClick={() => aller(p)}><Icone nom={p} />{p === 'amis' && attente > 0 && <b aria-label={detail}>{Math.min(attente, 99)}</b>}<span>{PAGES[p]}{p === 'amis' && detail && ` : ${detail}`}</span></button>)}
+        {(Object.keys(PAGES) as Page[]).map(p => { const [n, d] = pastilles[p] ?? [0, '']; return <button key={p} className={p === 'journal' ? 'bas' : ''} aria-current={page === p && !credits ? 'page' : undefined} aria-label={PAGES[p]} onClick={() => aller(p)}><Icone nom={p} />{n > 0 && <b aria-label={d}>{Math.min(n, 99)}</b>}<span>{PAGES[p]}{n > 0 && ` : ${d}`}</span></button> })}
         {reglages.accesStaff && <button aria-label="Panel staff" onClick={ouvrirPanel}><Icone nom="staff" /><span>Panel staff</span></button>}
       </nav>}
 
@@ -232,11 +254,12 @@ export function App(): React.JSX.Element {
         : ferme ? <Maintenance fermeture={fermeture} connecte={!!profil} staff={staff} panel={reglages.accesStaff} entrer={() => setPasse(true)} ouvrirPanel={ouvrirPanel} />
         : !profil ? <Connexion depart={depart} essayer={reglages.accesStaff ? () => void essayer('entrer') : null} erreurInitiale={depart.avertissement} surConnexion={p => { setErreur(null); setProfil(p) }} reessayer={() => void demarrer()} />
           : credits ? <Credits profil={profil} perso={perso} fermer={() => setCredits(false)} />
-          : page === 'joueur' ? <Joueur profil={profil} perso={perso} amis={amis} anime={anime} occupe={occupe} versAmis={() => setPage('amis')} surDeconnexion={deconnecter} />
-            : page === 'amis' ? <Amis amis={amis} anime={anime} streamer={reglages.streamer} relire={lireAmis} modifier={modifierAmis} /> : page === 'actus' ? <Actus actus={actus} />
-              : page === 'journal' ? <Journal lignes={journal} streamer={reglages.streamer} />
+          : page === 'joueur' ? <Joueur profil={profil} perso={perso} amis={amis} anime={anime} occupe={occupe} versAmis={() => setPage('amis')} surProfil={setProfil} surDeconnexion={deconnecter} />
+            : page === 'amis' ? <Amis amis={amis} anime={anime} streamer={reglages.streamer} relire={lireAmis} modifier={modifierAmis} /> : page === 'support' ? <Support tickets={tickets} streamer={reglages.streamer} tour={signalT} choisi={ticketOuvert} choisir={setTicketOuvert} relire={lireTickets} />
+              : page === 'actus' ? <Actus actus={actus} />
+              : page === 'journal' ? <Journal lignes={journal} streamer={reglages.streamer} suivre={suivre} />
                 : page === 'captures' ? <Captures />
-                : page === 'parametres' ? <Parametres reglages={reglages} machine={depart.machine} maj={maj} version={depart.version} site={depart.site} occupe={occupe} essai={essai} essayer={() => void essayer('entrer')} surChange={enregistrer} surErreur={setErreur} />
+                : page === 'parametres' ? <Parametres reglages={reglages} machine={depart.machine} maj={maj} version={depart.version} site={depart.site} occupe={occupe} essai={essai} essayer={() => void essayer('entrer')} surChange={enregistrer} surImport={setReglages} surErreur={setErreur} />
                   : decompte ? <Decompte cible={decompte} occupe={occupe} surErreur={setErreur} />
                   : <Accueil depart={depart} statut={statut} actus={actus} maj={maj} occupe={occupe} surErreur={setErreur} versActus={() => setPage('actus')} />}
 
@@ -245,7 +268,7 @@ export function App(): React.JSX.Element {
       {dedans && signaux[0] && <Interception key={signaux[0].id} signal={signaux[0]} anime={anime} fini={signalFini} />}
 
       {pret && <div className="avis">
-        {erreur && <div className="bandeau" role="alert"><p>{reglages.streamer ? pourLeDirect(erreur) : erreur}</p>{profil && page !== 'journal' && <button className="lien" onClick={() => aller('journal')}>Voir les logs</button>}<button className="lien" onClick={() => setErreur(null)}>Fermer</button></div>}
+        {erreur && <div className="bandeau" role="alert"><p>{typeof plantage === 'number' ? 'Tes logs sont chez le staff. Sa réponse arrivera dans Support.' : reglages.streamer ? pourLeDirect(erreur) : erreur}</p>{profil && plantage !== null && (typeof plantage === 'number' ? <button className="plein" onClick={() => { suivre(plantage); fermerErreur() }}>Suivre la réponse</button> : <button className="plein" disabled={plantage === 'envoi'} onClick={envoyerPlantage}>{plantage === 'envoi' ? 'Envoi…' : 'Envoyer les logs au staff'}</button>)}{profil && page !== 'journal' && <button className="lien" onClick={() => aller('journal')}>Voir les logs</button>}<button className="lien" onClick={fermerErreur}>Fermer</button></div>}
         {diffusion && diffusion.id !== diffusionFermee && <div className={`bandeau ${diffusion.alerte ? 'urgent' : 'staff'}`} role={diffusion.alerte ? 'alert' : 'status'}><p><strong>Staff</strong>{diffusion.texte}</p><button className="lien" onClick={() => { setDiffusionFermee(diffusion.id); retenir('annonce-fermee', diffusion.id) }}>Fermer</button></div>}
         {panne && !panneFermee && <div className="bandeau panne-site" role="status"><p>Le site ne répond pas. Tu vois les dernières informations connues, et tu peux quand même jouer.</p><button className="lien" onClick={() => setPanneFermee(true)}>Fermer</button></div>}
         {avis && <div className="bandeau panne-site" role="status"><p>{avis}</p><button className="lien" onClick={() => setAvis('')}>Fermer</button></div>}
