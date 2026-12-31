@@ -3,7 +3,7 @@
 import { createHash } from 'node:crypto'
 import { homedir } from 'node:os'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { recopierCommun } from './commun.mjs'
 import { packHorreur } from './pack.mjs'
@@ -26,7 +26,8 @@ const fichiers = JSON.parse(readFileSync(join(projet, 'outils/mods_tiers/index.j
 const maison = [
   [`mods/${jars[0]}`, readFileSync(join(projet, 'joueurs/mods', jars[0]))],
   ['resourcepacks/DestinEvent-Horreur.zip', packHorreur()],
-  ['config/destinevent-client.toml', readFileSync(join(projet, 'joueurs/config/destinevent-client.toml'))]
+  ...readdirSync(join(projet, 'joueurs/config'), { recursive: true, withFileTypes: true }).filter(f => f.isFile())
+    .map(f => join(f.parentPath, f.name)).sort().map(f => [relative(join(projet, 'joueurs'), f).replaceAll('\\', '/'), readFileSync(f)])
 ]
 // Seul le sous-dossier « fichiers », entièrement refait ici, est vidé.
 if (existsSync(join(sortie, 'manifest.json'))) rmSync(join(sortie, 'fichiers'), { recursive: true, force: true })
