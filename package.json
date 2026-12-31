@@ -1,7 +1,7 @@
 {
   "name": "destinevent-launcher",
   "productName": "DestinEvent",
-  "version": "0.0.15",
+  "version": "0.0.16",
   "description": "Launcher officiel du serveur DestinEvent by GEvent.",
   "author": "GimoveTv",
   "private": true,

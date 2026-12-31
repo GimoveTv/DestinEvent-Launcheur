@@ -189,6 +189,8 @@ export type NomCommande = keyof Commandes
 export const COMMANDES: NomCommande[] = ['demarrage', 'connexion', 'annulerConnexion', 'essai', 'deconnexion', 'statut', 'regie', 'signaux', 'staff', 'direct', 'temps', 'personnage', 'dossier', 'etatJeu', 'precharger', 'controler', 'diagnostic', 'captures', 'imageCapture', 'copierCapture', 'montrerCaptures', 'signaler', 'envoyerJournal', 'tickets', 'ticket', 'ouvrirTicket', 'relancerTicket', 'fermerTicket', 'raccourcis', 'explorer', 'apercu', 'choisirAutrement', 'exporterReglages', 'importerReglages', 'changerSkin', 'actus', 'jouer', 'annuler', 'reparer', 'viderCache', 'ouvrirDossier', 'enregistrerReglages', 'copierJournal', 'ouvrirLien', 'miseAJour', 'chercherMiseAJour', 'installerMiseAJour', 'reporterMiseAJour', 'amis', 'skin', 'ajouterAmi', 'agirAmi', 'messages', 'envoyerMessage', 'ouvrirPanel', 'fenetre']
 
 export interface Evenements { progression: Progression; journal: string[]; plantage: string; miseAJour: MiseAJour; avis: string; aller: Page; skin: { uuid: string; skin: Skin } }
+/** La liste que le pont laisse passer. Oublier un évènement ici ne compile pas : l'interface planterait en l'écoutant. */
+export const EVENEMENTS = Object.keys({ progression: true, journal: true, plantage: true, miseAJour: true, avis: true, aller: true, skin: true } satisfies Record<keyof Evenements, true>)
 
 export type Pont = { [K in NomCommande]: (...a: Parameters<Commandes[K]>) => Promise<Resultat<ReturnType<Commandes[K]>>> } & {
   ecouter<K extends keyof Evenements>(nom: K, f: (v: Evenements[K]) => void): () => void

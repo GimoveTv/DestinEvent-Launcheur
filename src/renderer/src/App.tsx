@@ -17,6 +17,7 @@ import { Captures } from './ecrans/Captures'
 import { Connexion } from './ecrans/Connexion'
 import { Credits } from './ecrans/Credits'
 import { Decompte } from './ecrans/Decompte'
+import { Filet } from './composants/Filet'
 import { Joueur } from './ecrans/Joueur'
 import { Journal } from './ecrans/Journal'
 import { Maintenance } from './ecrans/Maintenance'
@@ -282,6 +283,7 @@ export function App(): React.JSX.Element {
         <button className="fermer" aria-label="Fermer" onClick={() => void window.destin.fenetre('fermer')}><Icone nom="fermer" /></button>
       </header>
 
+      <Filet key={credits ? 'credits' : page} bouton="Revenir à l'accueil" reprendre={() => { setCredits(false); setPage('accueil') }}>
       {!pret || maj.etat === 'installation' ? <Ouverture maj={maj} erreur={erreur} reessayer={() => void demarrer()} />
         : ferme ? <Maintenance fermeture={fermeture} connecte={!!profil} staff={staff} panel={reglages.accesStaff} entrer={() => setPasse(true)} ouvrirPanel={ouvrirPanel} />
         : !profil ? <Connexion depart={depart} essayer={reglages.accesStaff ? () => void essayer('entrer') : null} erreurInitiale={depart.avertissement} surConnexion={p => { setErreur(null); setProfil(p) }} reessayer={() => void demarrer()} />
@@ -294,6 +296,7 @@ export function App(): React.JSX.Element {
                 : page === 'parametres' ? <Parametres reglages={reglages} machine={depart.machine} maj={maj} version={depart.version} site={depart.site} occupe={occupe} essai={essai} essayer={() => void essayer('entrer')} surChange={enregistrer} surImport={setReglages} surErreur={setErreur} />
                   : decompte ? <Decompte cible={decompte} occupe={occupe} surErreur={setErreur} />
                   : <Accueil depart={depart} statut={statut} actus={actus} maj={maj} occupe={occupe} surErreur={setErreur} versActus={() => setPage('actus')} />}
+      </Filet>
 
       {dedans && <Lanceur profil={profil} perso={perso} essai={essai} staff={staff} nomServeur={depart.nomServeur} statut={statut} progression={progression} reglages={reglages} anime={anime} surErreur={t => { setRappel(false); setErreur(t) }} surJouer={() => { if (reglages.rappel && !elimine) setRappel(true) }} versCredits={() => setCredits(true)} versJoueur={() => aller('joueur')} />}
       {dedans && rappel && occupe && !joue && <Rappel streamer={reglages.streamer} basculerStreamer={() => void enregistrer({ ...reglages, streamer: !reglages.streamer }).catch(e => setErreur(message(e)))} fini={rappelFini} jamais={() => { setRappel(false); void enregistrer({ ...reglages, rappel: false }).catch(e => setErreur(message(e))) }} />}

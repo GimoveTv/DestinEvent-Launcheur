@@ -36,14 +36,14 @@ export function useSkin(joueur: string, version?: string | null): Skin | null {
     const suivre = (u: string, s: Skin): void => { if (u === uuid) setSkin(s) }
     brancher(); abonnes.add(suivre)
     setSkin(vus.get(uuid) ?? null)
-    const lire = (): void => void appeler(window.destin.skin(uuid)).then(s => s && droit(s)).catch(() => null).then(s => {
+    const lire = (): void => void appeler(window.destin.skin(joueur)).then(s => s && droit(s)).catch(() => null).then(s => {
       if (s) vus.set(uuid, s)
       if (!vivant) return
       if (s) setSkin(s); else if (essais++ < 3) h = window.setTimeout(lire, 65000)
     })
     lire()
     return () => { vivant = false; clearTimeout(h); abonnes.delete(suivre) }
-  }, [uuid, version])
+  }, [uuid, joueur, version])
   return skin
 }
 

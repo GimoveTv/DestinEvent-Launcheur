@@ -454,10 +454,10 @@ function demarrer(): void {
     catch (x) { const erreur = expliquer(x); if (!['amis', 'messages', 'regie', 'signaux', 'staff', 'direct', 'personnage', 'dossier', 'etatJeu', 'actus', 'signaler', 'tickets', 'ticket', 'ouvrirTicket', 'relancerTicket', 'fermerTicket', 'raccourcis', 'explorer', 'apercu', 'changerSkin'].includes(nom)) noter(`${nom} : ${erreur}`); return { ok: false, erreur } }
   })
 
-  ouvrirFenetre()
+  ouvrirFenetre(noter)
 }
 
-function ouvrirFenetre(): void {
+function ouvrirFenetre(noter: (t: string) => void): void {
   fenetre = new BrowserWindow({
     width: 1180, height: 720, minWidth: 980, minHeight: 620, frame: false, show: false, backgroundColor: '#0c0710', title: 'DestinEvent',
     webPreferences: { preload: join(import.meta.dirname, '../preload/index.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, webSecurity: true, devTools: dev }
@@ -470,6 +470,8 @@ function ouvrirFenetre(): void {
   fenetre.on('closed', () => { fenetre = null; fermerPanel() })
   w.setWindowOpenHandler(() => ({ action: 'deny' }))
   w.on('will-navigate', e => e.preventDefault())
+  // Sans cette ligne, une page en panne ne laisse aucune trace dans les logs.
+  w.on('console-message', e => { if (e.level === 'error') noter(`Erreur d'affichage : ${e.message.slice(0, 300)}`) })
   if (dev && process.env.ELECTRON_RENDERER_URL) void fenetre.loadURL(process.env.ELECTRON_RENDERER_URL)
   else void fenetre.loadFile(join(import.meta.dirname, '../renderer/index.html'))
 }
