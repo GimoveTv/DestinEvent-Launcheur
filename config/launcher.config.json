@@ -1,7 +1,7 @@
 {
   "microsoftClientId": "13f589e1-e2fc-443e-a68a-63b0092b8eeb",
   "microsoftRedirection": "https://login.live.com/oauth20_desktop.srf",
-  "serveur": { "nom": "Destin Event", "hote": "91.197.6.19", "port": 21495 },
+  "serveur": { "nom": "Destin Event", "hote": "91.197.6.19", "port": 26412 },
   "urls": {
     "site": "https://destinevent.alwaysdata.net",
     "manifestes": [
